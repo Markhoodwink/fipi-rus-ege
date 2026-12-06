@@ -3,6 +3,9 @@ import path from 'node:path';
 import express from 'express';
 import compression from 'compression';
 import { createApiRouter } from './routes/api.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createProfileRouter } from './routes/profile.js';
+import { ProfileStore } from './services/profileStore.js';
 
 const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
@@ -15,7 +18,9 @@ function normalizeBasePath(raw) {
 export function createApp({
   taskStore,
   fipiProxy,
-  appVersion = '1.0.0',
+  profileStore = new ProfileStore(),
+  authRateLimitOptions,
+  appVersion = '1.1.0',
   basePath = process.env.BASE_PATH || '',
   clientDistDir = path.join(ROOT_DIR, 'client', 'dist'),
   assetsDir = path.join(ROOT_DIR, 'public', 'fipi-assets'),
@@ -24,14 +29,25 @@ export function createApp({
   const normalizedBase = normalizeBasePath(basePath);
 
   app.disable('x-powered-by');
+  app.set('trust proxy', 1);
   app.use(compression());
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   const apiRouter = createApiRouter({ taskStore, fipiProxy, appVersion });
+  const authRouter = createAuthRouter({
+    profileStore,
+    taskStore,
+    rateLimitOptions: authRateLimitOptions,
+  });
+  const profileRouter = createProfileRouter({ profileStore, taskStore });
 
-  // Поддерживаем API и по корню /api, и под префиксом BASE_PATH/api (например /fipi/api)
+  // Поддерживаем API и по корню /api, и под префиксом BASE_PATH/api (для обратной совместимости)
+  app.use('/api/auth', authRouter);
+  app.use('/api/profile', profileRouter);
   app.use('/api', apiRouter);
   if (normalizedBase) {
+    app.use(`${normalizedBase}/api/auth`, authRouter);
+    app.use(`${normalizedBase}/api/profile`, profileRouter);
     app.use(`${normalizedBase}/api`, apiRouter);
   }
 

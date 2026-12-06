@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { CheckCircle2, Play, Loader2, ArrowLeft } from 'lucide-react';
-import type { FipiTask, UserProgressStore } from '../types';
+import { isWrongStatus } from '@shared/progressMerge.js';
+import type { AttemptSource, FipiTask, UserProgressStore } from '../types';
 import { fetchTasks } from '../lib/api';
 import { TaskCard } from './TaskCard';
 
@@ -12,9 +13,15 @@ interface MistakesViewProps {
     fipiId: string,
     egeNumber: number | null,
     answer: string,
-    correct: boolean | null
+    correct: boolean | null,
+    meta?: { source?: AttemptSource; kesCodes?: string[]; themes?: string[] }
   ) => void;
-  onSelfCheck: (fipiId: string, egeNumber: number | null, passed: boolean) => void;
+  onSelfCheck: (
+    fipiId: string,
+    egeNumber: number | null,
+    passed: boolean,
+    meta?: { source?: AttemptSource }
+  ) => void;
   onGoToBank: () => void;
 }
 
@@ -29,7 +36,7 @@ export function MistakesView({
   const mistakeIds = useMemo(
     () =>
       Object.values(progress.tasks)
-        .filter((t) => t.status === 'mistake')
+        .filter((t) => isWrongStatus(t.status))
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
         .map((t) => t.fipiId),
     [progress.tasks]
@@ -202,6 +209,7 @@ export function MistakesView({
             onSaveNote={onSaveNote}
             onRecordAttempt={onRecordAttempt}
             onSelfCheck={onSelfCheck}
+            attemptSource="mistakes"
             defaultTextOpen={true}
           />
         </div>
@@ -219,6 +227,7 @@ export function MistakesView({
               onSaveNote={onSaveNote}
               onRecordAttempt={onRecordAttempt}
               onSelfCheck={onSelfCheck}
+              attemptSource="mistakes"
             />
           ))}
         </div>

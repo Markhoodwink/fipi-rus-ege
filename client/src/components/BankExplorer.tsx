@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Inbox } from 'lucide-react';
+import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
 import type {
+  AttemptSource,
   FipiTask,
   MetaResponse,
   SortMode,
@@ -16,6 +18,7 @@ interface BankExplorerProps {
   meta: MetaResponse;
   progress: UserProgressStore;
   initialEgeNumbers?: number[];
+  initialTheme?: string;
   onClearInitialFilter?: () => void;
   onToggleFavorite: (fipiId: string) => void;
   onSaveNote: (fipiId: string, text: string) => void;
@@ -23,15 +26,22 @@ interface BankExplorerProps {
     fipiId: string,
     egeNumber: number | null,
     answer: string,
-    correct: boolean | null
+    correct: boolean | null,
+    meta?: { source?: AttemptSource; kesCodes?: string[]; themes?: string[] }
   ) => void;
-  onSelfCheck: (fipiId: string, egeNumber: number | null, passed: boolean) => void;
+  onSelfCheck: (
+    fipiId: string,
+    egeNumber: number | null,
+    passed: boolean,
+    meta?: { source?: AttemptSource }
+  ) => void;
 }
 
 export function BankExplorer({
   meta,
   progress,
   initialEgeNumbers,
+  initialTheme,
   onClearInitialFilter,
   onToggleFavorite,
   onSaveNote,
@@ -39,7 +49,7 @@ export function BankExplorer({
   onSelfCheck,
 }: BankExplorerProps) {
   const [selectedNumbers, setSelectedNumbers] = useState<number[]>(initialEgeNumbers || []);
-  const [selectedTheme, setSelectedTheme] = useState('');
+  const [selectedTheme, setSelectedTheme] = useState(initialTheme || '');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [answerType, setAnswerType] = useState('all');
   const [searchInput, setSearchInput] = useState('');
@@ -57,12 +67,15 @@ export function BankExplorer({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (initialEgeNumbers && initialEgeNumbers.length > 0) {
-      setSelectedNumbers(initialEgeNumbers);
+    const hasNums = Boolean(initialEgeNumbers && initialEgeNumbers.length > 0);
+    const hasTheme = Boolean(initialTheme);
+    if (hasNums || hasTheme) {
+      if (hasNums) setSelectedNumbers(initialEgeNumbers || []);
+      if (hasTheme) setSelectedTheme(initialTheme || '');
       setPage(1);
       onClearInitialFilter?.();
     }
-  }, [initialEgeNumbers, onClearInitialFilter]);
+  }, [initialEgeNumbers, initialTheme, onClearInitialFilter]);
 
   // Дебаунс строки поиска (300 мс)
   useEffect(() => {
@@ -80,12 +93,12 @@ export function BankExplorer({
     }
     if (statusFilter === 'correct') {
       return Object.values(progress.tasks)
-        .filter((t) => t.status === 'correct')
+        .filter((t) => isCorrectStatus(t.status))
         .map((t) => t.fipiId);
     }
     if (statusFilter === 'mistake') {
       return Object.values(progress.tasks)
-        .filter((t) => t.status === 'mistake')
+        .filter((t) => isWrongStatus(t.status))
         .map((t) => t.fipiId);
     }
     return null;
@@ -136,14 +149,14 @@ export function BankExplorer({
         const rank = (id: string) => {
           const st = progress.tasks[id]?.status;
           if (!st || st === 'unsolved') return 0;
-          if (st === 'mistake') return 1;
+          if (isWrongStatus(st)) return 1;
           return 2;
         };
         list = [...list].sort((a, b) => rank(a.fipiId) - rank(b.fipiId));
       } else if (sortMode === 'mistakes_first') {
         const rank = (id: string) => {
           const st = progress.tasks[id]?.status;
-          if (st === 'mistake') return 0;
+          if (isWrongStatus(st)) return 0;
           if (!st || st === 'unsolved') return 1;
           return 2;
         };

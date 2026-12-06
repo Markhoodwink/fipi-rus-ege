@@ -7,9 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 const rootDir = path.resolve(import.meta.dirname, '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 
-export default defineConfig(({ command }) => {
-  const basePath =
-    process.env.VITE_BASE_PATH || (command === 'build' ? '/fipi/' : '/');
+export default defineConfig(() => {
+  const basePath = process.env.VITE_BASE_PATH || '/';
 
   return {
     root: path.resolve(import.meta.dirname),

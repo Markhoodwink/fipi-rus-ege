@@ -1,9 +1,18 @@
 import type {
+  AdaptiveLearningSummary,
+  AttemptSource,
+  AuthResponse,
   CheckAnswerResponse,
   FipiTask,
   MetaResponse,
+  ProfileProgressResponse,
   RevealCacheResponse,
+  SmartSessionMode,
+  SmartSessionResponse,
   TasksResponse,
+  UserProfile,
+  UserProgressStore,
+  VariantHistoryItem,
   VariantResponse,
 } from '../types';
 
@@ -22,6 +31,7 @@ export function resolveAssetUrl(relativePath: string): string {
 
 async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, {
+    credentials: 'same-origin',
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -105,6 +115,131 @@ export async function generateVariant(options: {
   seed?: number;
 }): Promise<VariantResponse> {
   return fetchJson<VariantResponse>(`${getApiBase()}/variant/generate`, {
+    method: 'POST',
+    body: JSON.stringify(options),
+  });
+}
+
+// --- Авторизация и профили ---
+
+export async function fetchCurrentUser(): Promise<{ user: UserProfile | null }> {
+  return fetchJson<{ user: UserProfile | null }>(`${getApiBase()}/auth/me`);
+}
+
+export async function registerUser(payload: {
+  username: string;
+  password: string;
+  displayName?: string;
+  initialProgress?: UserProgressStore;
+}): Promise<AuthResponse> {
+  return fetchJson<AuthResponse>(`${getApiBase()}/auth/register`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function loginUser(payload: {
+  username: string;
+  password: string;
+  initialProgress?: UserProgressStore;
+}): Promise<AuthResponse> {
+  return fetchJson<AuthResponse>(`${getApiBase()}/auth/login`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function logoutUser(): Promise<{ ok: boolean }> {
+  return fetchJson<{ ok: boolean }>(`${getApiBase()}/auth/logout`, {
+    method: 'POST',
+  });
+}
+
+export async function updateProfileSettings(patch: {
+  displayName?: string;
+  targetScore?: number;
+  examDate?: string | null;
+  dailyGoal?: number;
+}): Promise<{ user: UserProfile; adaptive: AdaptiveLearningSummary }> {
+  return fetchJson<{ user: UserProfile; adaptive: AdaptiveLearningSummary }>(
+    `${getApiBase()}/profile/settings`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }
+  );
+}
+
+export async function fetchProfileProgress(): Promise<ProfileProgressResponse> {
+  return fetchJson<ProfileProgressResponse>(`${getApiBase()}/profile/progress`);
+}
+
+export async function syncProfileProgress(
+  progress: UserProgressStore,
+  unionBookmarks = true
+): Promise<ProfileProgressResponse> {
+  return fetchJson<ProfileProgressResponse>(`${getApiBase()}/profile/progress/sync`, {
+    method: 'PUT',
+    body: JSON.stringify({ progress, unionBookmarks }),
+  });
+}
+
+export type IncrementalUpdatePayload =
+  | {
+      kind: 'attempt';
+      fipiId: string;
+      egeNumber: number | null;
+      answer: string;
+      correct: boolean | null;
+      source?: AttemptSource;
+      kesCodes?: string[];
+      themes?: string[];
+    }
+  | {
+      kind: 'self_check';
+      fipiId: string;
+      egeNumber: number | null;
+      passed: boolean;
+      selfScore?: number;
+      source?: AttemptSource;
+    }
+  | {
+      kind: 'bookmark';
+      fipiId: string;
+      bookmarked: boolean;
+    }
+  | {
+      kind: 'note';
+      fipiId: string;
+      note: string;
+    }
+  | {
+      kind: 'variant';
+      variant: VariantHistoryItem;
+    };
+
+export async function postProfileAttempt(
+  payload: IncrementalUpdatePayload
+): Promise<{ ok: boolean; progress: UserProgressStore; adaptive: AdaptiveLearningSummary }> {
+  return fetchJson<{ ok: boolean; progress: UserProgressStore; adaptive: AdaptiveLearningSummary }>(
+    `${getApiBase()}/profile/attempt`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function createSmartSession(options: {
+  mode?: SmartSessionMode;
+  count?: number;
+  egeNumbers?: number[];
+  theme?: string;
+  progress?: UserProgressStore;
+  targetScore?: number;
+  dailyGoal?: number;
+}): Promise<SmartSessionResponse> {
+  return fetchJson<SmartSessionResponse>(`${getApiBase()}/profile/smart-session`, {
     method: 'POST',
     body: JSON.stringify(options),
   });

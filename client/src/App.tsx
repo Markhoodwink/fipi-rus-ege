@@ -1,32 +1,82 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Loader2, AlertCircle } from 'lucide-react';
-import type { ActiveTab, MetaResponse, UserProgressStore } from './types';
-import { fetchMeta } from './lib/api';
-import { createDefaultProgress, loadProgress, saveProgress } from './lib/storage';
+import { evaluateLearningState } from '@shared/adaptiveEngine.js';
+import {
+  isWrongStatus,
+  MAX_ATTEMPT_HISTORY,
+  MAX_VARIANT_HISTORY,
+  toDateKey,
+} from '@shared/progressMerge.js';
+import type {
+  ActiveTab,
+  AdaptiveLearningSummary,
+  AttemptSource,
+  AuthResponse,
+  MetaResponse,
+  SyncStatus,
+  UserProfile,
+  UserProgressStore,
+  VariantHistoryItem,
+} from './types';
+import {
+  fetchCurrentUser,
+  fetchMeta,
+  fetchProfileProgress,
+  logoutUser,
+  postProfileAttempt,
+  syncProfileProgress,
+  updateProfileSettings,
+  type IncrementalUpdatePayload,
+} from './lib/api';
+import {
+  createDefaultProgress,
+  hasPendingSync,
+  loadProgress,
+  markPendingSync,
+  mergeProgressData,
+  saveProgress,
+} from './lib/storage';
 import { Header } from './components/Header';
 import { ChangelogModal } from './components/ChangelogModal';
+import { AuthModal } from './components/AuthModal';
+import { ProfileSettingsModal } from './components/ProfileSettingsModal';
+import { LearningPlanView } from './components/LearningPlanView';
 import { BankExplorer } from './components/BankExplorer';
 import { VariantBuilder } from './components/VariantBuilder';
 import { MistakesView } from './components/MistakesView';
 import { StatsDashboard } from './components/StatsDashboard';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.0.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('bank');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
   const [progress, setProgress] = useState<UserProgressStore>(() => loadProgress());
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
   const [metaError, setMetaError] = useState<string | null>(null);
+
+  const [user, setUser] = useState<UserProfile | null>(null);
+  const [serverAdaptive, setServerAdaptive] = useState<AdaptiveLearningSummary | null>(null);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
+
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+
   const [jumpEgeNumbers, setJumpEgeNumbers] = useState<number[] | undefined>(undefined);
+  const [jumpTheme, setJumpTheme] = useState<string | undefined>(undefined);
+
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const userRef = useRef(user);
+  userRef.current = user;
 
   // Синхронизация темы с атрибутом html[data-theme]
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', progress.theme);
   }, [progress.theme]);
 
-  // Автосохранение прогресса в localStorage
+  // Автосохранение прогресса в localStorage (schemaVersion: 2)
   useEffect(() => {
     saveProgress(progress);
   }, [progress]);
@@ -57,41 +107,160 @@ export function App() {
     };
   }, []);
 
+  // Восстановление сессии пользователя и синхронизация прогресса при запуске
+  useEffect(() => {
+    let cancelled = false;
+    fetchCurrentUser()
+      .then(async ({ user: currentUser }) => {
+        if (cancelled || !currentUser) return;
+        setUser(currentUser);
+        setSyncStatus('syncing');
+        try {
+          const pending = hasPendingSync();
+          const res = pending
+            ? await syncProfileProgress(progressRef.current, true)
+            : await fetchProfileProgress();
+          if (cancelled) return;
+          const merged = mergeProgressData(res.progress, progressRef.current, {
+            unionBookmarks: pending,
+          });
+          setProgress({
+            ...merged,
+            theme: progressRef.current.theme,
+            preferences: {
+              targetScore: currentUser.targetScore,
+              examDate: currentUser.examDate,
+              dailyGoal: currentUser.dailyGoal,
+            },
+          });
+          setServerAdaptive(res.adaptive);
+          markPendingSync(false);
+          setSyncStatus('synced');
+        } catch {
+          if (!cancelled) setSyncStatus('offline');
+        }
+      })
+      .catch(() => {
+        // Гостевой режим или сеть недоступна
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // Автоматическая повторная синхронизация при восстановлении сети
+  useEffect(() => {
+    const handleOnline = () => {
+      if (!userRef.current || !hasPendingSync()) return;
+      setSyncStatus('syncing');
+      syncProfileProgress(progressRef.current, true)
+        .then((res) => {
+          setProgress((prev) => ({
+            ...res.progress,
+            theme: prev.theme,
+          }));
+          setServerAdaptive(res.adaptive);
+          markPendingSync(false);
+          setSyncStatus('synced');
+        })
+        .catch(() => {
+          setSyncStatus('offline');
+        });
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, []);
+
+  const syncIncremental = useCallback((payload: IncrementalUpdatePayload) => {
+    if (!userRef.current) return;
+    setSyncStatus('syncing');
+    postProfileAttempt(payload)
+      .then((res) => {
+        setServerAdaptive(res.adaptive);
+        markPendingSync(false);
+        setSyncStatus('synced');
+      })
+      .catch(() => {
+        markPendingSync(true);
+        setSyncStatus('offline');
+      });
+  }, []);
+
   const handleToggleTheme = useCallback(() => {
     setProgress((prev) => ({
       ...prev,
       theme: prev.theme === 'light' ? 'dark' : 'light',
+      updatedAt: new Date().toISOString(),
     }));
   }, []);
 
-  const handleToggleFavorite = useCallback((fipiId: string) => {
-    const id = fipiId.toUpperCase();
-    setProgress((prev) => {
-      const exists = prev.favorites.includes(id);
-      return {
-        ...prev,
-        favorites: exists ? prev.favorites.filter((x) => x !== id) : [...prev.favorites, id],
-      };
-    });
-  }, []);
-
-  const handleSaveNote = useCallback((fipiId: string, text: string) => {
-    const id = fipiId.toUpperCase();
-    setProgress((prev) => {
-      const nextNotes = { ...prev.notes };
-      if (text.trim()) {
-        nextNotes[id] = text;
-      } else {
-        delete nextNotes[id];
-      }
-      return { ...prev, notes: nextNotes };
-    });
-  }, []);
-
-  const handleRecordAttempt = useCallback(
-    (fipiId: string, egeNumber: number | null, answer: string, correct: boolean | null) => {
+  const handleToggleFavorite = useCallback(
+    (fipiId: string) => {
       const id = fipiId.toUpperCase();
       const now = new Date().toISOString();
+      let nextBookmarked = true;
+      setProgress((prev) => {
+        const exists = prev.favorites.includes(id);
+        nextBookmarked = !exists;
+        const existingTask = prev.tasks[id];
+        return {
+          ...prev,
+          favorites: exists ? prev.favorites.filter((x) => x !== id) : [...prev.favorites, id],
+          tasks: existingTask
+            ? {
+                ...prev.tasks,
+                [id]: { ...existingTask, bookmarked: nextBookmarked, updatedAt: now },
+              }
+            : prev.tasks,
+          updatedAt: now,
+        };
+      });
+      syncIncremental({ kind: 'bookmark', fipiId: id, bookmarked: nextBookmarked });
+    },
+    [syncIncremental]
+  );
+
+  const handleSaveNote = useCallback(
+    (fipiId: string, text: string) => {
+      const id = fipiId.toUpperCase();
+      const now = new Date().toISOString();
+      setProgress((prev) => {
+        const nextNotes = { ...prev.notes };
+        if (text.trim()) {
+          nextNotes[id] = text;
+        } else {
+          delete nextNotes[id];
+        }
+        const existingTask = prev.tasks[id];
+        return {
+          ...prev,
+          notes: nextNotes,
+          tasks: existingTask
+            ? {
+                ...prev.tasks,
+                [id]: { ...existingTask, note: text, updatedAt: now },
+              }
+            : prev.tasks,
+          updatedAt: now,
+        };
+      });
+      syncIncremental({ kind: 'note', fipiId: id, note: text });
+    },
+    [syncIncremental]
+  );
+
+  const handleRecordAttempt = useCallback(
+    (
+      fipiId: string,
+      egeNumber: number | null,
+      answer: string,
+      correct: boolean | null,
+      extra?: { source?: AttemptSource; kesCodes?: string[]; themes?: string[] }
+    ) => {
+      const id = fipiId.toUpperCase();
+      const now = new Date().toISOString();
+      const source: AttemptSource = extra?.source || 'bank';
+
       setProgress((prev) => {
         const existing = prev.tasks[id];
         const attempts = [
@@ -102,14 +271,49 @@ export function App() {
         let nextStatus = existing?.status || 'unsolved';
         let nextStreak = prev.streak;
         let nextBest = prev.bestStreak;
+        let attemptsCount = existing?.attemptsCount || 0;
+        let correctCount = existing?.correctCount || 0;
+        let wrongCount = existing?.wrongCount || 0;
+        let lastCorrectAt = existing?.lastCorrectAt || null;
 
         if (correct === true) {
           nextStatus = 'correct';
           nextStreak = prev.streak + 1;
           nextBest = Math.max(prev.bestStreak, nextStreak);
+          attemptsCount += 1;
+          correctCount += 1;
+          lastCorrectAt = now;
         } else if (correct === false) {
-          nextStatus = 'mistake';
+          nextStatus = 'wrong';
           nextStreak = 0;
+          attemptsCount += 1;
+          wrongCount += 1;
+        }
+
+        const nextHistory =
+          typeof correct === 'boolean'
+            ? [
+                ...prev.attemptHistory,
+                {
+                  fipiId: id,
+                  egeNumber,
+                  kesCodes: extra?.kesCodes || [],
+                  themes: extra?.themes || [],
+                  correct,
+                  timestamp: now,
+                  source,
+                },
+              ].slice(-MAX_ATTEMPT_HISTORY)
+            : prev.attemptHistory;
+
+        const nextDaily = { ...prev.dailyActivity };
+        if (typeof correct === 'boolean') {
+          const dayKey = toDateKey(now);
+          const dayEntry = nextDaily[dayKey] || { solved: 0, correct: 0 };
+          nextDaily[dayKey] = {
+            solved: dayEntry.solved + 1,
+            correct: dayEntry.correct + (correct ? 1 : 0),
+          };
         }
 
         return {
@@ -123,23 +327,55 @@ export function App() {
               egeNumber,
               status: nextStatus,
               attempts,
+              attemptsCount,
+              correctCount,
+              wrongCount,
+              lastAttemptAt: now,
+              lastCorrectAt,
               lastAnswer: answer,
+              bookmarked: existing?.bookmarked ?? prev.favorites.includes(id),
+              note: existing?.note ?? prev.notes[id] ?? '',
               updatedAt: now,
             },
           },
+          attemptHistory: nextHistory,
+          dailyActivity: nextDaily,
+          updatedAt: now,
         };
       });
+
+      setServerAdaptive(null);
+      syncIncremental({
+        kind: 'attempt',
+        fipiId: id,
+        egeNumber,
+        answer,
+        correct,
+        source,
+        kesCodes: extra?.kesCodes,
+        themes: extra?.themes,
+      });
     },
-    []
+    [syncIncremental]
   );
 
   const handleSelfCheck = useCallback(
-    (fipiId: string, egeNumber: number | null, passed: boolean) => {
+    (
+      fipiId: string,
+      egeNumber: number | null,
+      passed: boolean,
+      extra?: { source?: AttemptSource }
+    ) => {
       const id = fipiId.toUpperCase();
       const now = new Date().toISOString();
+      const source: AttemptSource = extra?.source || 'bank';
+
       setProgress((prev) => {
         const existing = prev.tasks[id];
         const nextStreak = passed ? prev.streak + 1 : 0;
+        const dayKey = toDateKey(now);
+        const dayEntry = prev.dailyActivity[dayKey] || { solved: 0, correct: 0 };
+
         return {
           ...prev,
           streak: nextStreak,
@@ -149,42 +385,191 @@ export function App() {
             [id]: {
               fipiId: id,
               egeNumber,
-              status: passed ? 'correct' : 'mistake',
+              status: passed ? 'self_checked' : 'wrong',
               attempts: existing?.attempts || [],
+              attemptsCount: (existing?.attemptsCount || 0) + 1,
+              correctCount: (existing?.correctCount || 0) + (passed ? 1 : 0),
+              wrongCount: (existing?.wrongCount || 0) + (passed ? 0 : 1),
+              lastAttemptAt: now,
+              lastCorrectAt: passed ? now : existing?.lastCorrectAt || null,
+              bookmarked: existing?.bookmarked ?? prev.favorites.includes(id),
+              note: existing?.note ?? prev.notes[id] ?? '',
               updatedAt: now,
             },
           },
+          attemptHistory: [
+            ...prev.attemptHistory,
+            {
+              fipiId: id,
+              egeNumber,
+              kesCodes: [],
+              themes: [],
+              correct: passed,
+              timestamp: now,
+              source,
+            },
+          ].slice(-MAX_ATTEMPT_HISTORY),
+          dailyActivity: {
+            ...prev.dailyActivity,
+            [dayKey]: {
+              solved: dayEntry.solved + 1,
+              correct: dayEntry.correct + (passed ? 1 : 0),
+            },
+          },
+          updatedAt: now,
         };
       });
+
+      setServerAdaptive(null);
+      syncIncremental({ kind: 'self_check', fipiId: id, egeNumber, passed, source });
+    },
+    [syncIncremental]
+  );
+
+  const handleRecordVariant = useCallback(
+    (variant: VariantHistoryItem) => {
+      const now = new Date().toISOString();
+      setProgress((prev) => ({
+        ...prev,
+        variantHistory: [
+          variant,
+          ...prev.variantHistory.filter((v) => v.id !== variant.id),
+        ].slice(0, MAX_VARIANT_HISTORY),
+        updatedAt: now,
+      }));
+      syncIncremental({ kind: 'variant', variant });
+    },
+    [syncIncremental]
+  );
+
+  const handleAuthSuccess = useCallback((res: AuthResponse) => {
+    setUser(res.user);
+    setProgress((prev) => ({
+      ...res.progress,
+      theme: prev.theme,
+      preferences: {
+        targetScore: res.user.targetScore,
+        examDate: res.user.examDate,
+        dailyGoal: res.user.dailyGoal,
+      },
+    }));
+    setServerAdaptive(res.adaptive);
+    markPendingSync(false);
+    setSyncStatus('synced');
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    try {
+      await logoutUser();
+    } catch {
+      // Выходим локально даже при временном обрыве сети
+    }
+    setUser(null);
+    setServerAdaptive(null);
+    setSyncStatus('idle');
+    markPendingSync(false);
+  }, []);
+
+  const handleSaveSettings = useCallback(
+    async (patch: {
+      displayName?: string;
+      targetScore: number;
+      examDate: string | null;
+      dailyGoal: number;
+    }) => {
+      const now = new Date().toISOString();
+      if (userRef.current) {
+        const res = await updateProfileSettings(patch);
+        setUser(res.user);
+        setServerAdaptive(res.adaptive);
+        setProgress((prev) => ({
+          ...prev,
+          preferences: {
+            targetScore: res.user.targetScore,
+            examDate: res.user.examDate,
+            dailyGoal: res.user.dailyGoal,
+          },
+          updatedAt: now,
+        }));
+        setSyncStatus('synced');
+      } else {
+        setProgress((prev) => ({
+          ...prev,
+          preferences: {
+            targetScore: patch.targetScore,
+            examDate: patch.examDate,
+            dailyGoal: patch.dailyGoal,
+          },
+          updatedAt: now,
+        }));
+      }
     },
     []
   );
 
+  const handleJumpToBank = useCallback((opts: { egeNumbers?: number[]; theme?: string }) => {
+    setJumpEgeNumbers(opts.egeNumbers);
+    setJumpTheme(opts.theme);
+    setActiveTab('bank');
+  }, []);
+
   const handleJumpToEgeNumber = useCallback((num: number) => {
     setJumpEgeNumbers([num]);
+    setJumpTheme(undefined);
     setActiveTab('bank');
   }, []);
 
   const handleClearJump = useCallback(() => {
     setJumpEgeNumbers(undefined);
+    setJumpTheme(undefined);
   }, []);
 
   const handleImportProgress = useCallback((imported: UserProgressStore) => {
-    setProgress((prev) => ({
-      ...imported,
-      theme: prev.theme,
-    }));
+    const merged = mergeProgressData(progressRef.current, imported, { unionBookmarks: true });
+    setProgress({
+      ...merged,
+      theme: progressRef.current.theme,
+    });
+    setServerAdaptive(null);
+    if (userRef.current) {
+      setSyncStatus('syncing');
+      syncProfileProgress(merged, true)
+        .then((res) => {
+          setProgress((prev) => ({ ...res.progress, theme: prev.theme }));
+          setServerAdaptive(res.adaptive);
+          markPendingSync(false);
+          setSyncStatus('synced');
+        })
+        .catch(() => {
+          markPendingSync(true);
+          setSyncStatus('offline');
+        });
+    }
   }, []);
 
   const handleResetProgress = useCallback(() => {
-    setProgress((prev) => ({
+    const fresh = {
       ...createDefaultProgress(),
-      theme: prev.theme,
-    }));
+      theme: progressRef.current.theme,
+      preferences: progressRef.current.preferences,
+      updatedAt: new Date().toISOString(),
+    };
+    setProgress(fresh);
+    setServerAdaptive(null);
   }, []);
 
+  // Локальный адаптивный анализ (мгновенно пересчитывается при каждом ответе; серверный используется если свежий)
+  const adaptive = useMemo(() => {
+    if (serverAdaptive) return serverAdaptive;
+    return evaluateLearningState(progress, {
+      targetScore: user?.targetScore ?? progress.preferences?.targetScore,
+      dailyGoal: user?.dailyGoal ?? progress.preferences?.dailyGoal,
+      examDate: user?.examDate ?? progress.preferences?.examDate,
+    });
+  }, [progress, user, serverAdaptive]);
+
   const mistakesCount = useMemo(
-    () => Object.values(progress.tasks).filter((t) => t.status === 'mistake').length,
+    () => Object.values(progress.tasks).filter((t) => isWrongStatus(t.status)).length,
     [progress.tasks]
   );
 
@@ -199,6 +584,12 @@ export function App() {
         onOpenChangelog={() => setChangelogOpen(true)}
         mistakesCount={mistakesCount}
         totalTasks={meta?.totalTasks || 0}
+        user={user}
+        dayStreak={adaptive.activity.currentDayStreak}
+        syncStatus={syncStatus}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenSettings={() => setSettingsModalOpen(true)}
+        onLogout={() => void handleLogout()}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-6 sm:py-6">
@@ -239,11 +630,27 @@ export function App() {
           </div>
         ) : (
           <>
+            {activeTab === 'plan' && (
+              <LearningPlanView
+                user={user}
+                progress={progress}
+                adaptive={adaptive}
+                onToggleFavorite={handleToggleFavorite}
+                onSaveNote={handleSaveNote}
+                onRecordAttempt={handleRecordAttempt}
+                onSelfCheck={handleSelfCheck}
+                onJumpToBank={handleJumpToBank}
+                onOpenSettings={() => setSettingsModalOpen(true)}
+                onOpenAuth={() => setAuthModalOpen(true)}
+              />
+            )}
+
             {activeTab === 'bank' && (
               <BankExplorer
                 meta={meta}
                 progress={progress}
                 initialEgeNumbers={jumpEgeNumbers}
+                initialTheme={jumpTheme}
                 onClearInitialFilter={handleClearJump}
                 onToggleFavorite={handleToggleFavorite}
                 onSaveNote={handleSaveNote}
@@ -260,6 +667,7 @@ export function App() {
                 onSaveNote={handleSaveNote}
                 onRecordAttempt={handleRecordAttempt}
                 onSelfCheck={handleSelfCheck}
+                onRecordVariant={handleRecordVariant}
               />
             )}
 
@@ -278,6 +686,7 @@ export function App() {
               <StatsDashboard
                 meta={meta}
                 progress={progress}
+                adaptive={adaptive}
                 onJumpToEgeNumber={handleJumpToEgeNumber}
                 onImportProgress={handleImportProgress}
                 onResetProgress={handleResetProgress}
@@ -311,6 +720,22 @@ export function App() {
         onClose={() => setChangelogOpen(false)}
         totalTasks={meta?.totalTasks || 0}
         scrapedAt={meta?.scrapedAt || null}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        guestProgress={progress}
+        onAuthSuccess={handleAuthSuccess}
+      />
+
+      <ProfileSettingsModal
+        open={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        user={user}
+        progress={progress}
+        onSaveSettings={handleSaveSettings}
+        onImportProgress={handleImportProgress}
       />
     </div>
   );

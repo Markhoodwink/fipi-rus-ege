@@ -1,3 +1,30 @@
+import type {
+  AttemptHistoryEvent,
+  AttemptRecordV2,
+  AttemptSource,
+  DailyActivityEntry,
+  ProgressPreferences,
+  TaskProgressV2,
+  UserProgressV2,
+  VariantHistoryItem,
+} from '@shared/progressMerge.js';
+import type {
+  AdaptiveLearningSummary,
+  SmartSessionMode,
+  StatusTier,
+} from '@shared/adaptiveEngine.js';
+
+export type {
+  AdaptiveLearningSummary,
+  AttemptHistoryEvent,
+  AttemptSource,
+  DailyActivityEntry,
+  ProgressPreferences,
+  SmartSessionMode,
+  StatusTier,
+  VariantHistoryItem,
+};
+
 export type AnswerType = 'short' | 'choice' | 'matching' | 'extended';
 
 export interface TaskOption {
@@ -98,35 +125,51 @@ export interface VariantResponse {
   missingNumbers: number[];
 }
 
-export type TaskStatus = 'unsolved' | 'correct' | 'mistake';
+export type TaskStatus = TaskProgressV2['status'];
+export type AttemptRecord = AttemptRecordV2;
+export type TaskProgress = TaskProgressV2;
+export type UserProgressStore = UserProgressV2;
 
-export interface AttemptRecord {
-  answer: string;
-  correct: boolean | null;
-  at: string;
+export interface UserProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  targetScore: number;
+  examDate: string | null;
+  dailyGoal: number;
+  createdAt: string;
 }
 
-export interface TaskProgress {
-  fipiId: string;
-  egeNumber: number | null;
-  status: TaskStatus;
-  attempts: AttemptRecord[];
-  lastAnswer?: string;
-  selfScore?: number;
-  updatedAt: string;
+export interface AuthResponse {
+  user: UserProfile;
+  progress: UserProgressStore;
+  adaptive: AdaptiveLearningSummary;
 }
 
-export interface UserProgressStore {
-  schemaVersion: 1;
-  theme: 'light' | 'dark';
-  streak: number;
-  bestStreak: number;
-  favorites: string[];
-  notes: Record<string, string>;
-  tasks: Record<string, TaskProgress>;
+export interface ProfileProgressResponse {
+  progress: UserProgressStore;
+  adaptive: AdaptiveLearningSummary;
+  syncedAt?: string;
 }
 
-export type ActiveTab = 'bank' | 'variant' | 'mistakes' | 'stats';
+export interface SmartSessionTaskItem {
+  task: FipiTask;
+  bucket: string;
+  reasonBadge: string;
+  reasonDetail: string;
+}
+
+export interface SmartSessionResponse {
+  mode: SmartSessionMode;
+  title: string;
+  description: string;
+  items: SmartSessionTaskItem[];
+  adaptive: AdaptiveLearningSummary;
+}
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'offline';
+
+export type ActiveTab = 'plan' | 'bank' | 'variant' | 'mistakes' | 'stats';
 
 export type SortMode =
   | 'ege_asc'

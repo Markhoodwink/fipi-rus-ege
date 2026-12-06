@@ -8,13 +8,18 @@ import {
   Download,
   Upload,
   Trash2,
+  ClipboardCheck,
 } from 'lucide-react';
-import type { MetaResponse, UserProgressStore } from '../types';
+import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
+import type { AdaptiveLearningSummary, MetaResponse, UserProgressStore } from '../types';
 import { exportProgressJson, parseImportedProgress } from '../lib/storage';
+import { formatDuration, formatShortRussianDate } from '../lib/egeScoring';
+import { ActivityHeatmap } from './ActivityHeatmap';
 
 interface StatsDashboardProps {
   meta: MetaResponse;
   progress: UserProgressStore;
+  adaptive: AdaptiveLearningSummary;
   onJumpToEgeNumber: (num: number) => void;
   onImportProgress: (data: UserProgressStore) => void;
   onResetProgress: () => void;
@@ -23,6 +28,7 @@ interface StatsDashboardProps {
 export function StatsDashboard({
   meta,
   progress,
+  adaptive,
   onJumpToEgeNumber,
   onImportProgress,
   onResetProgress,
@@ -33,15 +39,17 @@ export function StatsDashboard({
 
   const stats = useMemo(() => {
     const records = Object.values(progress.tasks);
-    const solvedTotal = records.filter((r) => r.status === 'correct' || r.status === 'mistake').length;
-    const correctTotal = records.filter((r) => r.status === 'correct').length;
-    const mistakeTotal = records.filter((r) => r.status === 'mistake').length;
+    const solvedTotal = records.filter(
+      (r) => isCorrectStatus(r.status) || isWrongStatus(r.status)
+    ).length;
+    const correctTotal = records.filter((r) => isCorrectStatus(r.status)).length;
+    const mistakeTotal = records.filter((r) => isWrongStatus(r.status)).length;
     const accuracy = solvedTotal > 0 ? Math.round((correctTotal / solvedTotal) * 100) : 0;
 
     const byNumber = meta.egeDirectory.map((item) => {
       const numRecords = records.filter((r) => r.egeNumber === item.number);
-      const correct = numRecords.filter((r) => r.status === 'correct').length;
-      const mistake = numRecords.filter((r) => r.status === 'mistake').length;
+      const correct = numRecords.filter((r) => isCorrectStatus(r.status)).length;
+      const mistake = numRecords.filter((r) => isWrongStatus(r.status)).length;
       const attempted = correct + mistake;
       const ratio = attempted > 0 ? Math.round((correct / attempted) * 100) : null;
       return {
@@ -287,6 +295,87 @@ export function StatsDashboard({
             );
           })}
         </div>
+      </section>
+
+      {/* Календарь активности за 30 дней */}
+      <ActivityHeatmap
+        days={adaptive.activity.last30Days}
+        currentDayStreak={adaptive.activity.currentDayStreak}
+        bestDayStreak={adaptive.activity.bestDayStreak}
+        dailyGoal={adaptive.activity.dailyGoal}
+      />
+
+      {/* История завершённых вариантов ЕГЭ и тренировок */}
+      <section
+        className="rounded-xl border p-4 sm:p-5"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-color)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <ClipboardCheck className="h-5 w-5" style={{ color: 'var(--accent)' }} />
+          <h2 className="font-serif-editorial text-lg font-bold">
+            История завершённых вариантов и тренировок
+          </h2>
+        </div>
+
+        {progress.variantHistory.length === 0 ? (
+          <p className="mt-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Вы ещё не завершили ни одного варианта. Соберите полный вариант ЕГЭ или тренировку во
+            вкладке «Собрать вариант» — результаты появятся здесь для отслеживания динамики.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[460px] text-left text-xs">
+              <thead>
+                <tr className="border-b" style={{ borderColor: 'var(--border-color)', color: 'var(--text-muted)' }}>
+                  <th className="py-2 pr-3 font-semibold">Дата</th>
+                  <th className="py-2 pr-3 font-semibold">Режим</th>
+                  <th className="py-2 pr-3 font-semibold">Верно</th>
+                  <th className="py-2 pr-3 font-semibold">Первичный</th>
+                  <th className="py-2 pr-3 font-semibold">Тестовый</th>
+                  <th className="py-2 font-semibold">Время</th>
+                </tr>
+              </thead>
+              <tbody>
+                {progress.variantHistory.slice(0, 15).map((vh) => (
+                  <tr
+                    key={vh.id}
+                    className="border-b last:border-b-0"
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
+                    <td className="py-2.5 pr-3 font-medium">
+                      {formatShortRussianDate(vh.completedAt)}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {vh.mode === 'full'
+                        ? 'Полный вариант ЕГЭ'
+                        : vh.mode === 'diagnostic'
+                          ? 'Диагностика'
+                          : vh.mode === 'smart'
+                            ? 'Умная тренировка'
+                            : 'Тематическая тренировка'}
+                    </td>
+                    <td className="font-mono-id py-2.5 pr-3 font-semibold">
+                      {vh.correctCount} / {vh.totalTasks}
+                    </td>
+                    <td className="font-mono-id py-2.5 pr-3 font-bold" style={{ color: 'var(--accent)' }}>
+                      {vh.primaryScore}
+                    </td>
+                    <td className="font-mono-id py-2.5 pr-3 font-bold" style={{ color: 'var(--success)' }}>
+                      {vh.secondaryScore !== null ? `~${vh.secondaryScore}` : '—'}
+                    </td>
+                    <td className="font-mono-id py-2.5" style={{ color: 'var(--text-muted)' }}>
+                      {formatDuration(vh.durationSec)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* Резервное копирование и сброс прогресса */}

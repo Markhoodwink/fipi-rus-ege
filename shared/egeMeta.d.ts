@@ -27,3 +27,5 @@ export const EGE_TASKS_META: EgeTaskMeta[];
 export const EGE_META_BY_NUMBER: Record<number, EgeTaskMeta>;
 export const EGE_PRESET_GROUPS: EgePresetGroup[];
 export const ESSAY_CHECKLIST: EssayCriterion[];
+export const PRIMARY_TO_TEST_SCORE: number[];
+export function primaryToTestScore(primary: number): number;

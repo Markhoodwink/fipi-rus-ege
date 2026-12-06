@@ -1,0 +1,112 @@
+import express from 'express';
+import {
+  evaluateLearningState,
+  selectSmartSessionTasks,
+} from '../../shared/adaptiveEngine.js';
+import { getSessionTokenFromRequest } from './auth.js';
+
+export function createProfileRouter({ profileStore, taskStore }) {
+  const router = express.Router();
+
+  const resolveAuthUser = (req) => {
+    const token = getSessionTokenFromRequest(req);
+    return profileStore.getUserBySessionToken(token);
+  };
+
+  const requireAuth = (req, res, next) => {
+    const user = resolveAuthUser(req);
+    if (!user) {
+      return res.status(401).json({ error: 'Для выполнения этого действия необходимо войти в профиль.' });
+    }
+    req.authUser = user;
+    return next();
+  };
+
+  const buildAdaptive = (user, progress) =>
+    evaluateLearningState(progress, {
+      targetScore: user?.targetScore,
+      dailyGoal: user?.dailyGoal,
+      examDate: user?.examDate,
+      taskIndex: (id) => taskStore.getRawTaskById(id),
+    });
+
+  router.patch('/settings', requireAuth, (req, res) => {
+    const updated = profileStore.updateSettings(req.authUser.id, req.body || {});
+    if (!updated) {
+      return res.status(404).json({ error: 'Профиль не найден.' });
+    }
+    const progress = profileStore.getProgress(updated.id);
+    return res.json({
+      user: updated,
+      adaptive: buildAdaptive(updated, progress),
+    });
+  });
+
+  router.get('/progress', requireAuth, (req, res) => {
+    const progress = profileStore.getProgress(req.authUser.id);
+    return res.json({
+      progress,
+      adaptive: buildAdaptive(req.authUser, progress),
+    });
+  });
+
+  router.put('/progress/sync', requireAuth, (req, res) => {
+    const body = req.body || {};
+    const clientProgress = body.progress || body;
+    const unionBookmarks = body.unionBookmarks !== false;
+    const progress = profileStore.syncProgress(req.authUser.id, clientProgress, {
+      unionBookmarks,
+    });
+    return res.json({
+      progress,
+      adaptive: buildAdaptive(req.authUser, progress),
+      syncedAt: new Date().toISOString(),
+    });
+  });
+
+  router.post('/attempt', requireAuth, (req, res) => {
+    const progress = profileStore.applyIncrementalUpdate(
+      req.authUser.id,
+      req.body || {},
+      (id) => taskStore.getRawTaskById(id)
+    );
+    return res.json({
+      ok: true,
+      progress,
+      adaptive: buildAdaptive(req.authUser, progress),
+    });
+  });
+
+  router.post('/smart-session', (req, res) => {
+    const user = resolveAuthUser(req);
+    const body = req.body || {};
+    const progress = user
+      ? profileStore.getProgress(user.id)
+      : body.progress || {};
+
+    const session = selectSmartSessionTasks(taskStore.tasks, progress, {
+      mode: body.mode,
+      count: body.count,
+      egeNumbers: Array.isArray(body.egeNumbers) ? body.egeNumbers : undefined,
+      theme: typeof body.theme === 'string' ? body.theme : undefined,
+      seed: body.seed,
+      targetScore: user?.targetScore ?? body.targetScore,
+      dailyGoal: user?.dailyGoal ?? body.dailyGoal,
+    });
+
+    return res.json({
+      mode: session.mode,
+      title: session.title,
+      description: session.description,
+      items: session.items.map((item) => ({
+        task: taskStore.toPublicTask(item.task),
+        bucket: item.bucket,
+        reasonBadge: item.reasonBadge,
+        reasonDetail: item.reasonDetail,
+      })),
+      adaptive: session.learningState,
+    });
+  });
+
+  return router;
+}

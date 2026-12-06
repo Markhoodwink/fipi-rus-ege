@@ -16,7 +16,8 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { FIPI_BANK_URL, ESSAY_CHECKLIST } from '@shared/egeMeta.js';
-import type { CheckAnswerResponse, FipiTask, TaskProgress } from '../types';
+import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
+import type { AttemptSource, CheckAnswerResponse, FipiTask, TaskProgress } from '../types';
 import { checkAnswer, revealCachedAnswer, resolveAssetUrl } from '../lib/api';
 
 interface TaskCardProps {
@@ -30,9 +31,16 @@ interface TaskCardProps {
     fipiId: string,
     egeNumber: number | null,
     answer: string,
-    correct: boolean | null
+    correct: boolean | null,
+    meta?: { source?: AttemptSource; kesCodes?: string[]; themes?: string[] }
   ) => void;
-  onSelfCheck: (fipiId: string, egeNumber: number | null, passed: boolean) => void;
+  onSelfCheck: (
+    fipiId: string,
+    egeNumber: number | null,
+    passed: boolean,
+    meta?: { source?: AttemptSource }
+  ) => void;
+  attemptSource?: AttemptSource;
   /** Режим экзаменационного варианта: ввод сохраняется без мгновенной проверки */
   examMode?: boolean;
   examValue?: string;
@@ -58,6 +66,7 @@ export function TaskCard({
   onSaveNote,
   onRecordAttempt,
   onSelfCheck,
+  attemptSource = 'bank',
   examMode = false,
   examValue,
   onExamValueChange,
@@ -169,7 +178,11 @@ export function TaskCard({
     try {
       const res = await checkAnswer(task.fipiId, trimmed);
       setCheckResult(res);
-      onRecordAttempt(task.fipiId, task.egeNumber, trimmed, res.correct);
+      onRecordAttempt(task.fipiId, task.egeNumber, trimmed, res.correct, {
+        source: attemptSource,
+        kesCodes: task.kesCodes,
+        themes: task.themes,
+      });
     } catch (err) {
       setCheckResult({
         correct: null,
@@ -263,7 +276,7 @@ export function TaskCard({
 
         <div className="flex items-center gap-1.5">
           {/* Статус решения */}
-          {!examMode && status === 'correct' && (
+          {!examMode && isCorrectStatus(status) && (
             <span
               className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
               style={{
@@ -276,7 +289,7 @@ export function TaskCard({
               <span>Решено</span>
             </span>
           )}
-          {!examMode && status === 'mistake' && (
+          {!examMode && isWrongStatus(status) && (
             <span
               className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold"
               style={{
@@ -544,7 +557,9 @@ export function TaskCard({
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => onSelfCheck(task.fipiId, task.egeNumber, true)}
+                  onClick={() =>
+                    onSelfCheck(task.fipiId, task.egeNumber, true, { source: attemptSource })
+                  }
                   className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
                   style={{ backgroundColor: 'var(--success)' }}
                 >
@@ -553,7 +568,9 @@ export function TaskCard({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelfCheck(task.fipiId, task.egeNumber, false)}
+                  onClick={() =>
+                    onSelfCheck(task.fipiId, task.egeNumber, false, { source: attemptSource })
+                  }
                   className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-85"
                   style={{
                     borderColor: 'var(--danger-border)',

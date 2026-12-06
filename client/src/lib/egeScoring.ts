@@ -1,17 +1,6 @@
-/**
- * Ориентировочная шкала перевода первичных баллов ЕГЭ по русскому языку (0–50) в тестовые (0–100)
- * по официальной шкале ФИПИ 2025/2026.
- */
-const PRIMARY_TO_TEST_SCORE: number[] = [
-  0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 32, 34, 36, 38, 40, 42, 43, 45, 46, 48, 49, 51, 52, 54,
-  55, 57, 58, 60, 61, 63, 64, 66, 67, 69, 70, 72, 73, 75, 77, 78, 81, 83, 86, 89, 91, 94, 97, 97,
-  100, 100,
-];
+import { primaryToTestScore } from '@shared/egeMeta.js';
 
-export function primaryToTestScore(primary: number): number {
-  const clamped = Math.max(0, Math.min(PRIMARY_TO_TEST_SCORE.length - 1, Math.round(primary)));
-  return PRIMARY_TO_TEST_SCORE[clamped] ?? 0;
-}
+export { primaryToTestScore };
 
 export function formatDuration(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds));
@@ -33,6 +22,17 @@ export function formatRussianDate(isoString: string | null): string {
       month: 'long',
       year: 'numeric',
     }).format(new Date(isoString));
+  } catch {
+    return isoString;
+  }
+}
+
+export function formatShortRussianDate(isoString: string): string {
+  try {
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: 'numeric',
+      month: 'short',
+    }).format(new Date(isoString.length === 10 ? `${isoString}T12:00:00Z` : isoString));
   } catch {
     return isoString;
   }

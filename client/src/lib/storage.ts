@@ -1,102 +1,40 @@
-import type { TaskProgress, TaskStatus, UserProgressStore } from '../types';
+import {
+  PROGRESS_SCHEMA_VERSION,
+  createDefaultProgressV2,
+  normalizeProgressV2,
+  mergeProgressV2,
+} from '@shared/progressMerge.js';
+import type { UserProgressStore } from '../types';
 
 export const STORAGE_KEY = 'fipi_rus_progress_v1';
-export const CURRENT_SCHEMA_VERSION = 1;
+export const PENDING_SYNC_KEY = 'fipi_rus_pending_sync_v2';
+export const CURRENT_SCHEMA_VERSION = PROGRESS_SCHEMA_VERSION;
 
 export function createDefaultProgress(): UserProgressStore {
-  return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    theme: 'light',
-    streak: 0,
-    bestStreak: 0,
-    favorites: [],
-    notes: {},
-    tasks: {},
-  };
+  return createDefaultProgressV2();
 }
 
 /**
- * Безопасная миграция и валидация данных прогресса из localStorage или импортированного JSON.
+ * Безопасная миграция и валидация данных прогресса (v1 -> v2) из localStorage или импортированного JSON.
  */
 export function migrateProgressData(raw: unknown): UserProgressStore {
-  const fallback = createDefaultProgress();
-  if (!raw || typeof raw !== 'object') {
-    return fallback;
-  }
-
-  const obj = raw as Record<string, unknown>;
-  const theme = obj.theme === 'dark' ? 'dark' : 'light';
-  const streak = typeof obj.streak === 'number' && Number.isFinite(obj.streak) && obj.streak >= 0 ? Math.floor(obj.streak) : 0;
-  const bestStreak =
-    typeof obj.bestStreak === 'number' && Number.isFinite(obj.bestStreak) && obj.bestStreak >= streak
-      ? Math.floor(obj.bestStreak)
-      : streak;
-
-  const favorites = Array.isArray(obj.favorites)
-    ? Array.from(
-        new Set(
-          obj.favorites
-            .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-            .map((item) => item.trim().toUpperCase())
-        )
-      )
-    : [];
-
-  const notes: Record<string, string> = {};
-  if (obj.notes && typeof obj.notes === 'object') {
-    for (const [k, v] of Object.entries(obj.notes as Record<string, unknown>)) {
-      if (typeof v === 'string' && v.trim()) {
-        notes[k.toUpperCase()] = v;
-      }
-    }
-  }
-
-  const tasks: Record<string, TaskProgress> = {};
-  if (obj.tasks && typeof obj.tasks === 'object') {
-    for (const [k, v] of Object.entries(obj.tasks as Record<string, unknown>)) {
-      if (!v || typeof v !== 'object') continue;
-      const rec = v as Record<string, unknown>;
-      const fipiId = k.toUpperCase();
-      const status: TaskStatus =
-        rec.status === 'correct' || rec.status === 'mistake' ? rec.status : 'unsolved';
-      const egeNumber =
-        typeof rec.egeNumber === 'number' && rec.egeNumber >= 1 && rec.egeNumber <= 27
-          ? rec.egeNumber
-          : null;
-      const attempts = Array.isArray(rec.attempts)
-        ? rec.attempts
-            .filter((a): a is Record<string, unknown> => Boolean(a && typeof a === 'object'))
-            .slice(-20)
-            .map((a) => ({
-              answer: String(a.answer ?? ''),
-              correct: typeof a.correct === 'boolean' ? a.correct : null,
-              at: typeof a.at === 'string' ? a.at : new Date().toISOString(),
-            }))
-        : [];
-      tasks[fipiId] = {
-        fipiId,
-        egeNumber,
-        status,
-        attempts,
-        lastAnswer: typeof rec.lastAnswer === 'string' ? rec.lastAnswer : undefined,
-        selfScore: typeof rec.selfScore === 'number' ? rec.selfScore : undefined,
-        updatedAt: typeof rec.updatedAt === 'string' ? rec.updatedAt : new Date().toISOString(),
-      };
-    }
-  }
-
-  return {
-    schemaVersion: CURRENT_SCHEMA_VERSION,
-    theme,
-    streak,
-    bestStreak,
-    favorites,
-    notes,
-    tasks,
-  };
+  return normalizeProgressV2(raw, { canonicalMode: 'client' });
 }
 
-export function loadProgress(storage: Storage | undefined = globalThis.localStorage): UserProgressStore {
+export function mergeProgressData(
+  base: unknown,
+  incoming: unknown,
+  options?: { unionBookmarks?: boolean }
+): UserProgressStore {
+  return mergeProgressV2(base, incoming, {
+    canonicalMode: 'client',
+    unionBookmarks: options?.unionBookmarks,
+  });
+}
+
+export function loadProgress(
+  storage: Storage | undefined = globalThis.localStorage
+): UserProgressStore {
   if (!storage) return createDefaultProgress();
   try {
     const serialized = storage.getItem(STORAGE_KEY);
@@ -116,6 +54,28 @@ export function saveProgress(
     storage.setItem(STORAGE_KEY, JSON.stringify(data));
   } catch {
     // Квота localStorage исчерпана — игнорируем без падения интерфейса
+  }
+}
+
+export function markPendingSync(
+  pending: boolean,
+  storage: Storage | undefined = globalThis.localStorage
+): void {
+  if (!storage) return;
+  try {
+    if (pending) storage.setItem(PENDING_SYNC_KEY, '1');
+    else storage.removeItem(PENDING_SYNC_KEY);
+  } catch {
+    // Игнорируем ограничения хранилища
+  }
+}
+
+export function hasPendingSync(storage: Storage | undefined = globalThis.localStorage): boolean {
+  if (!storage) return false;
+  try {
+    return storage.getItem(PENDING_SYNC_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 

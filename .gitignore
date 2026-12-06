@@ -1,6 +1,11 @@
 node_modules/
 client/dist/
 data/.scrape-checkpoint.json
+data/runtime/
+data/verified-answers.json
 *.log
+*.tar.gz
+*.tgz
+*.zip
 .DS_Store
 Thumbs.db

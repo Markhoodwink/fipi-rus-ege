@@ -274,3 +274,19 @@ export const ESSAY_CHECKLIST = [
   { code: 'К9', title: 'Соблюдение грамматических норм', max: 3 },
   { code: 'К10', title: 'Соблюдение речевых норм', max: 3 },
 ];
+
+/**
+ * Ориентировочная шкала перевода первичных баллов ЕГЭ по русскому языку (0–50)
+ * в тестовые (0–100) по официальной шкале ФИПИ 2025/2026.
+ */
+export const PRIMARY_TO_TEST_SCORE = [
+  0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 32, 34, 36, 38, 40, 42, 43, 45, 46, 48, 49, 51, 52, 54,
+  55, 57, 58, 60, 61, 63, 64, 66, 67, 69, 70, 72, 73, 75, 77, 78, 81, 83, 86, 89, 91, 94, 97, 97,
+  100, 100,
+];
+
+export function primaryToTestScore(primary) {
+  const safe = Number.isFinite(primary) ? Math.round(primary) : 0;
+  const clamped = Math.max(0, Math.min(PRIMARY_TO_TEST_SCORE.length - 1, safe));
+  return PRIMARY_TO_TEST_SCORE[clamped] ?? 0;
+}

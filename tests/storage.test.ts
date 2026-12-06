@@ -4,6 +4,7 @@ import {
   CURRENT_SCHEMA_VERSION,
   createDefaultProgress,
   migrateProgressData,
+  mergeProgressData,
   loadProgress,
   saveProgress,
   exportProgressJson,
@@ -35,7 +36,7 @@ function createMemoryStorage(): Storage {
   };
 }
 
-describe('storage — версионированное хранение и миграция прогресса (schemaVersion: 1)', () => {
+describe('storage — версионированное хранение и миграция прогресса (v1 -> schemaVersion: 2)', () => {
   it('возвращает корректное начальное состояние при пустом или битом localStorage', () => {
     const mem = createMemoryStorage();
     const initial = loadProgress(mem);
@@ -65,11 +66,13 @@ describe('storage — версионированное хранение и ми�
       },
     });
 
-    expect(migrated.schemaVersion).toBe(1);
+    expect(migrated.schemaVersion).toBe(2);
     expect(migrated.bestStreak).toBe(5);
     expect(migrated.favorites).toEqual(['DFB145']);
     expect(migrated.notes).toEqual({ DFB145: 'Запомнить правило!' });
     expect(migrated.tasks.DFB145.status).toBe('correct');
+    expect(migrated.tasks.DFB145.bookmarked).toBe(true);
+    expect(migrated.tasks.DFB145.note).toBe('Запомнить правило!');
 
     saveProgress(migrated, mem);
     const loaded = loadProgress(mem);
@@ -102,5 +105,113 @@ describe('storage — версионированное хранение и ми�
     expect(primaryToTestScore(0)).toBe(0);
     expect(primaryToTestScore(50)).toBe(100);
     expect(primaryToTestScore(28)).toBeGreaterThan(50);
+  });
+
+  it('бесшовно обновляет данные v1 из localStorage до v2 с восстановлением attemptHistory и dailyActivity', () => {
+    const mem = createMemoryStorage();
+    const legacyV1 = {
+      schemaVersion: 1,
+      theme: 'light',
+      streak: 2,
+      bestStreak: 7,
+      favorites: ['F1001'],
+      notes: { F1001: 'Исключение: стеклянный, оловянный, деревянный' },
+      tasks: {
+        F1001: {
+          fipiId: 'F1001',
+          egeNumber: 15,
+          status: 'correct',
+          attempts: [
+            { answer: '12', correct: false, at: '2026-12-04T10:00:00.000Z' },
+            { answer: '123', correct: true, at: '2026-12-05T11:00:00.000Z' },
+          ],
+          lastAnswer: '123',
+          updatedAt: '2026-12-05T11:00:00.000Z',
+        },
+        F1002: {
+          fipiId: 'F1002',
+          egeNumber: 9,
+          status: 'mistake',
+          attempts: [{ answer: '14', correct: false, at: '2026-12-05T12:00:00.000Z' }],
+          lastAnswer: '14',
+          updatedAt: '2026-12-05T12:00:00.000Z',
+        },
+      },
+    };
+
+    mem.setItem(STORAGE_KEY, JSON.stringify(legacyV1));
+    const upgraded = loadProgress(mem);
+
+    expect(upgraded.schemaVersion).toBe(2);
+    expect(upgraded.tasks.F1001.attemptsCount).toBe(2);
+    expect(upgraded.tasks.F1001.correctCount).toBe(1);
+    expect(upgraded.tasks.F1001.wrongCount).toBe(1);
+    expect(upgraded.tasks.F1001.lastCorrectAt).toBe('2026-12-05T11:00:00.000Z');
+    expect(upgraded.tasks.F1001.bookmarked).toBe(true);
+    expect(upgraded.tasks.F1001.note).toContain('стеклянный');
+    expect(upgraded.attemptHistory).toHaveLength(3);
+    expect(upgraded.dailyActivity['2026-12-04']).toEqual({ solved: 1, correct: 0 });
+    expect(upgraded.dailyActivity['2026-12-05']).toEqual({ solved: 2, correct: 1 });
+    expect(upgraded.preferences.targetScore).toBe(85);
+    expect(upgraded.preferences.dailyGoal).toBe(15);
+  });
+
+  it('безопасно объединяет прогресс с двух устройств без потери задач, заметок и истории вариантов', () => {
+    const serverState = migrateProgressData({
+      schemaVersion: 2,
+      streak: 1,
+      bestStreak: 4,
+      favorites: ['A1'],
+      notes: { A1: 'Заметка с сервера' },
+      tasks: {
+        A1: { fipiId: 'A1', egeNumber: 4, status: 'correct', updatedAt: '2026-12-05T10:00:00.000Z' },
+      },
+      variantHistory: [
+        {
+          id: 'v1',
+          completedAt: '2026-12-05T10:30:00.000Z',
+          mode: 'full',
+          primaryScore: 40,
+          secondaryScore: 78,
+          totalTasks: 27,
+          correctCount: 22,
+          durationSec: 3600,
+          perEgeBreakdown: {},
+        },
+      ],
+    });
+
+    const localState = migrateProgressData({
+      schemaVersion: 2,
+      streak: 3,
+      bestStreak: 5,
+      favorites: ['B2'],
+      notes: { B2: 'Заметка с телефона' },
+      tasks: {
+        B2: { fipiId: 'B2', egeNumber: 12, status: 'wrong', updatedAt: '2026-12-06T09:00:00.000Z' },
+      },
+      variantHistory: [
+        {
+          id: 'v2',
+          completedAt: '2026-12-06T09:30:00.000Z',
+          mode: 'custom',
+          primaryScore: 8,
+          secondaryScore: null,
+          totalTasks: 10,
+          correctCount: 8,
+          durationSec: 600,
+          perEgeBreakdown: {},
+        },
+      ],
+    });
+
+    const merged = mergeProgressData(serverState, localState);
+    expect(merged.tasks.A1.status).toBe('correct');
+    expect(merged.tasks.B2.status).toBe('wrong');
+    expect(merged.favorites).toEqual(expect.arrayContaining(['A1', 'B2']));
+    expect(merged.notes.A1).toBe('Заметка с сервера');
+    expect(merged.notes.B2).toBe('Заметка с телефона');
+    expect(merged.variantHistory).toHaveLength(2);
+    expect(merged.bestStreak).toBe(5);
   });
 });

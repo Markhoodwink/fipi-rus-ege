@@ -10,11 +10,14 @@ import {
   Award,
 } from 'lucide-react';
 import { EGE_META_BY_NUMBER } from '@shared/egeMeta.js';
+import { isCorrectStatus } from '@shared/progressMerge.js';
 import type {
+  AttemptSource,
   CheckAnswerResponse,
   FipiTask,
   MetaResponse,
   UserProgressStore,
+  VariantHistoryItem,
 } from '../types';
 import { checkAnswer, generateVariant } from '../lib/api';
 import { formatDuration, primaryToTestScore } from '../lib/egeScoring';
@@ -31,9 +34,16 @@ interface VariantBuilderProps {
     fipiId: string,
     egeNumber: number | null,
     answer: string,
-    correct: boolean | null
+    correct: boolean | null,
+    meta?: { source?: AttemptSource; kesCodes?: string[]; themes?: string[] }
   ) => void;
-  onSelfCheck: (fipiId: string, egeNumber: number | null, passed: boolean) => void;
+  onSelfCheck: (
+    fipiId: string,
+    egeNumber: number | null,
+    passed: boolean,
+    meta?: { source?: AttemptSource }
+  ) => void;
+  onRecordVariant: (variant: VariantHistoryItem) => void;
 }
 
 export function VariantBuilder({
@@ -43,6 +53,7 @@ export function VariantBuilder({
   onSaveNote,
   onRecordAttempt,
   onSelfCheck,
+  onRecordVariant,
 }: VariantBuilderProps) {
   const [setupMode, setSetupMode] = useState<'full' | 'custom'>('full');
   const [customNumbers, setCustomNumbers] = useState<number[]>([9, 10, 11, 12]);
@@ -60,6 +71,7 @@ export function VariantBuilder({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(FULL_EXAM_SECONDS);
+  const [startedAtMs, setStartedAtMs] = useState<number>(() => Date.now());
   const [essaySelfScore, setEssaySelfScore] = useState<number>(0);
 
   // Обратный отсчёт экзаменационного таймера
@@ -74,7 +86,7 @@ export function VariantBuilder({
   const solvedIds = useMemo(
     () =>
       Object.values(progress.tasks)
-        .filter((t) => t.status === 'correct')
+        .filter((t) => isCorrectStatus(t.status))
         .map((t) => t.fipiId),
     [progress.tasks]
   );
@@ -103,6 +115,7 @@ export function VariantBuilder({
       setSubmitted(false);
       setEssaySelfScore(0);
       setSecondsLeft(FULL_EXAM_SECONDS);
+      setStartedAtMs(Date.now());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ошибка при сборке варианта.');
     } finally {
@@ -135,7 +148,11 @@ export function VariantBuilder({
       try {
         const res = await checkAnswer(task.fipiId, raw);
         nextResults[task.fipiId] = res;
-        onRecordAttempt(task.fipiId, task.egeNumber, raw, res.correct);
+        onRecordAttempt(task.fipiId, task.egeNumber, raw, res.correct, {
+          source: 'variant',
+          kesCodes: task.kesCodes,
+          themes: task.themes,
+        });
       } catch {
         nextResults[task.fipiId] = {
           correct: null,
@@ -144,6 +161,38 @@ export function VariantBuilder({
         };
       }
     }
+
+    // Сохраняем завершённый вариант в историю
+    let correctCount = 0;
+    let primaryPoints = 0;
+    const perEgeBreakdown: Record<string, { total: number; correct: number }> = {};
+
+    for (const task of activeTasks) {
+      const metaItem = task.egeNumber ? EGE_META_BY_NUMBER[task.egeNumber] : null;
+      const weight = metaItem?.maxScore ?? 1;
+      const numKey = String(task.egeNumber || 0);
+      if (task.answerType === 'extended') continue;
+      if (!perEgeBreakdown[numKey]) perEgeBreakdown[numKey] = { total: 0, correct: 0 };
+      perEgeBreakdown[numKey].total += 1;
+      if (nextResults[task.fipiId]?.correct === true) {
+        correctCount += 1;
+        primaryPoints += weight;
+        perEgeBreakdown[numKey].correct += 1;
+      }
+    }
+
+    const durationSec = Math.max(1, Math.round((Date.now() - startedAtMs) / 1000));
+    onRecordVariant({
+      id: `var_${Date.now()}_${Math.random().toString(16).slice(2, 6)}`,
+      completedAt: new Date().toISOString(),
+      mode: activeMode,
+      primaryScore: primaryPoints,
+      secondaryScore: activeMode === 'full' ? primaryToTestScore(primaryPoints) : null,
+      totalTasks: activeTasks.length,
+      correctCount,
+      durationSec,
+      perEgeBreakdown,
+    });
 
     setResults(nextResults);
     setSubmitted(true);
