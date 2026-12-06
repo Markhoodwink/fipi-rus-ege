@@ -1,0 +1,164 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #FAF8F4;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F2EFE8;
+  --bg-hover: #EAE5DA;
+  --border-color: #E2DCD0;
+  --border-strong: #C9C0B0;
+  --text-primary: #1B1F23;
+  --text-secondary: #4D555E;
+  --text-muted: #757D86;
+  --accent: #8B1E3F;
+  --accent-hover: #6E1530;
+  --accent-soft: #F7EAEF;
+  --accent-border: #DFBCC8;
+  --success: #236B48;
+  --success-soft: #E8F4EE;
+  --success-border: #B5DCC7;
+  --danger: #A62B2B;
+  --danger-soft: #FCECEC;
+  --danger-border: #EABABA;
+  --warning: #946200;
+  --warning-soft: #FDF6E3;
+  --warning-border: #E8D29B;
+  --shadow-card: 0 1px 2px rgba(27, 31, 35, 0.05), 0 4px 12px rgba(27, 31, 35, 0.03);
+}
+
+[data-theme="dark"] {
+  --bg-page: #13161A;
+  --bg-surface: #1B2026;
+  --bg-subtle: #232A32;
+  --bg-hover: #2B333D;
+  --border-color: #2F3844;
+  --border-strong: #435061;
+  --text-primary: #ECEAE4;
+  --text-secondary: #B4BAC2;
+  --text-muted: #828B95;
+  --accent: #DC5D7F;
+  --accent-hover: #EB7695;
+  --accent-soft: rgba(220, 93, 127, 0.16);
+  --accent-border: rgba(220, 93, 127, 0.38);
+  --success: #4BB57D;
+  --success-soft: rgba(75, 181, 125, 0.14);
+  --success-border: rgba(75, 181, 125, 0.35);
+  --danger: #E26A6A;
+  --danger-soft: rgba(226, 106, 106, 0.15);
+  --danger-border: rgba(226, 106, 106, 0.38);
+  --warning: #E3B341;
+  --warning-soft: rgba(227, 179, 65, 0.14);
+  --warning-border: rgba(227, 179, 65, 0.35);
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+
+.font-serif-editorial {
+  font-family: 'PT Serif', Georgia, 'Times New Roman', serif;
+}
+
+.font-mono-id {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Аккуратное оформление HTML-контента заданий ФИПИ */
+.fipi-content {
+  font-family: 'PT Serif', Georgia, 'Times New Roman', serif;
+  font-size: 1.035rem;
+  line-height: 1.72;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fipi-content p {
+  margin: 0 0 0.72em 0;
+}
+
+.fipi-content p:last-child {
+  margin-bottom: 0;
+}
+
+.fipi-content p[data-align="right"] {
+  text-align: right;
+  font-style: italic;
+  color: var(--text-secondary);
+}
+
+.fipi-content b,
+.fipi-content strong {
+  font-weight: 700;
+}
+
+.fipi-content u {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+.fipi-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.65rem 0;
+  font-size: 0.96rem;
+}
+
+.fipi-content td,
+.fipi-content th {
+  padding: 0.38rem 0.5rem;
+  vertical-align: top;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.fipi-content tr:last-child td,
+.fipi-content tr:last-child th {
+  border-bottom: none;
+}
+
+.fipi-content img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  margin: 0.5rem 0;
+}
+
+/* Компактное отображение вариантов ответа */
+.fipi-option-html {
+  font-family: 'PT Serif', Georgia, 'Times New Roman', serif;
+  font-size: 0.99rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.fipi-option-html p {
+  margin: 0;
+}
+
+/* Скроллбар для полосы номеров */
+.thin-scrollbar::-webkit-scrollbar {
+  height: 6px;
+  width: 6px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.thin-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
