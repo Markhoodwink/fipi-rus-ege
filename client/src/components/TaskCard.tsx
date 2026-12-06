@@ -50,11 +50,14 @@ interface TaskCardProps {
   indexLabel?: string;
 }
 
-function rewriteRelativeAssets(html: string): string {
+function prepareTaskHtml(html: string): string {
   if (!html) return '';
-  return html.replace(/src="(fipi-assets\/[^"]+)"/g, (_m, p1: string) => {
+  const withAssets = html.replace(/src="(fipi-assets\/[^"]+)"/g, (_m, p1: string) => {
     return `src="${resolveAssetUrl(p1)}"`;
   });
+  return withAssets
+    .replace(/<table(\b[^>]*)>/gi, '<div class="fipi-table-wrap"><table$1>')
+    .replace(/<\/table>/gi, '</table></div>');
 }
 
 export function TaskCard({
@@ -110,9 +113,9 @@ export function TaskCard({
 
   const effectiveResult = examMode ? examResult ?? null : checkResult;
 
-  const processedHtml = useMemo(() => rewriteRelativeAssets(task.html), [task.html]);
+  const processedHtml = useMemo(() => prepareTaskHtml(task.html), [task.html]);
   const processedSourceHtml = useMemo(
-    () => (task.sourceTextHtml ? rewriteRelativeAssets(task.sourceTextHtml) : ''),
+    () => (task.sourceTextHtml ? prepareTaskHtml(task.sourceTextHtml) : ''),
     [task.sourceTextHtml]
   );
 
@@ -364,7 +367,7 @@ export function TaskCard({
       </div>
 
       {/* Тело задания */}
-      <div className="space-y-4 px-4 py-4 sm:px-5 sm:py-5">
+      <div className="space-y-4 overflow-x-hidden px-3.5 py-4 break-words sm:px-5 sm:py-5">
         {/* Исходный текст к заданию (для №1–3, 22–27) */}
         {processedSourceHtml && (
           <div
@@ -437,8 +440,8 @@ export function TaskCard({
                     {opt.number}
                   </span>
                   <div
-                    className="fipi-option-html min-w-0 flex-1"
-                    dangerouslySetInnerHTML={{ __html: rewriteRelativeAssets(opt.html) }}
+                    className="fipi-option-html min-w-0 flex-1 break-words"
+                    dangerouslySetInnerHTML={{ __html: prepareTaskHtml(opt.html) }}
                   />
                 </button>
               );
@@ -476,7 +479,7 @@ export function TaskCard({
                     <select
                       value={matchingValues[idx] || ''}
                       onChange={(e) => updateMatchingSlot(idx, e.target.value)}
-                      className="font-mono-id rounded border px-2 py-1 text-sm font-semibold focus:outline-none"
+                      className="font-mono-id min-h-10 rounded border px-2.5 py-1.5 text-base font-semibold focus:outline-none sm:min-h-0 sm:px-2 sm:py-1 sm:text-sm"
                       style={{
                         borderColor: 'var(--border-strong)',
                         backgroundColor: 'var(--bg-page)',
@@ -554,16 +557,16 @@ export function TaskCard({
             )}
 
             {!examMode && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
                 <button
                   type="button"
                   onClick={() =>
                     onSelfCheck(task.fipiId, task.egeNumber, true, { source: attemptSource })
                   }
-                  className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90 sm:min-h-0 sm:py-2"
                   style={{ backgroundColor: 'var(--success)' }}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
                   <span>Засчитать как выполненное</span>
                 </button>
                 <button
@@ -571,14 +574,14 @@ export function TaskCard({
                   onClick={() =>
                     onSelfCheck(task.fipiId, task.egeNumber, false, { source: attemptSource })
                   }
-                  className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-85"
+                  className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-xs font-semibold transition-opacity hover:opacity-85 sm:min-h-0 sm:py-2"
                   style={{
                     borderColor: 'var(--danger-border)',
                     backgroundColor: 'var(--danger-soft)',
                     color: 'var(--danger)',
                   }}
                 >
-                  <XCircle className="h-3.5 w-3.5" />
+                  <XCircle className="h-4 w-4 shrink-0" />
                   <span>Нужно повторить</span>
                 </button>
               </div>
@@ -586,7 +589,7 @@ export function TaskCard({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-2">
               <div className="min-w-0 flex-1">
                 <input
                   type="text"
@@ -594,13 +597,13 @@ export function TaskCard({
                   onChange={(e) => updateAnswer(e.target.value)}
                   placeholder={
                     task.answerType === 'choice'
-                      ? 'Выберите пункты выше или введите цифры (например, 24)'
+                      ? 'Выберите пункты или введите цифры (например, 24)'
                       : task.answerType === 'matching'
-                        ? 'Выберите цифры выше или введите последовательность (например, 35416)'
+                        ? 'Выберите цифры или введите ряд (например, 35416)'
                         : 'Введите ваш ответ…'
                   }
                   aria-label="Поле ввода ответа"
-                  className="w-full rounded-lg border px-3.5 py-2.5 text-sm font-medium focus:outline-none"
+                  className="min-h-11 w-full rounded-lg border px-3.5 py-2.5 text-base font-medium focus:outline-none sm:text-sm"
                   style={{
                     borderColor: 'var(--border-strong)',
                     backgroundColor: 'var(--bg-page)',
@@ -614,7 +617,7 @@ export function TaskCard({
                   <button
                     type="submit"
                     disabled={checking || !answerInput.trim()}
-                    className="flex items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50"
+                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50 sm:flex-initial"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {checking ? (
@@ -632,7 +635,7 @@ export function TaskCard({
                       type="button"
                       onClick={handleResetInput}
                       title="Очистить и попробовать ещё раз"
-                      className="flex items-center gap-1 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors"
+                      className="flex min-h-11 items-center justify-center gap-1 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors"
                       style={{
                         borderColor: 'var(--border-color)',
                         backgroundColor: 'var(--bg-subtle)',
@@ -649,15 +652,16 @@ export function TaskCard({
                     onClick={handleRevealCache}
                     disabled={revealing}
                     title="Показать ответ, если он уже сохранён в базе проверенных решений"
-                    className="flex items-center gap-1 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors hover:opacity-80"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors hover:opacity-80"
                     style={{
                       borderColor: 'var(--border-color)',
                       backgroundColor: 'var(--bg-subtle)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <Eye className="h-3.5 w-3.5" />
-                    <span>Показать ответ (если известен)</span>
+                    <Eye className="h-4 w-4 shrink-0" />
+                    <span className="sm:hidden">Показать ответ</span>
+                    <span className="hidden sm:inline">Показать ответ (если известен)</span>
                   </button>
                 </div>
               )}
@@ -785,7 +789,7 @@ export function TaskCard({
                     onSaveNote(task.fipiId, e.target.value);
                   }}
                   placeholder="Запишите правило, исключение или подсказку для себя (сохраняется автоматически)…"
-                  className="w-full rounded-lg border px-3 py-2 text-xs leading-relaxed focus:outline-none"
+                  className="w-full rounded-lg border px-3 py-2 text-base leading-relaxed focus:outline-none sm:text-xs"
                   style={{
                     borderColor: 'var(--border-color)',
                     backgroundColor: 'var(--bg-page)',

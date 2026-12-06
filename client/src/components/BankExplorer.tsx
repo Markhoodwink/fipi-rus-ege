@@ -293,7 +293,7 @@ export function BankExplorer({
           {totalPages > 1 && ` • Страница ${page} из ${totalPages}`}
         </span>
         {viewMode === 'focus' && tasks.length > 0 && (
-          <span style={{ color: 'var(--text-muted)' }}>
+          <span className="hidden md:inline" style={{ color: 'var(--text-muted)' }}>
             Подсказка: клавиши ← и → переключают задания, Enter отправляет ответ
           </span>
         )}
@@ -352,7 +352,7 @@ export function BankExplorer({
       ) : viewMode === 'focus' && focusedTask ? (
         <div className="space-y-3">
           <div
-            className="flex items-center justify-between gap-2 rounded-xl border px-4 py-2.5"
+            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:px-4 sm:py-2.5"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-color)',
@@ -362,29 +362,29 @@ export function BankExplorer({
               type="button"
               disabled={focusIdx === 0}
               onClick={() => setFocusIdx((i) => Math.max(0, i - 1))}
-              className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
+              className="flex min-h-11 items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40 sm:min-h-0 sm:py-1.5"
               style={{
                 borderColor: 'var(--border-color)',
                 backgroundColor: 'var(--bg-subtle)',
               }}
             >
               <ChevronLeft className="h-4 w-4" />
-              <span>Предыдущее</span>
+              <span>Назад</span>
             </button>
-            <span className="font-mono-id text-xs font-semibold">
-              Карточка {focusIdx + 1} из {tasks.length}
+            <span className="font-mono-id text-xs font-bold">
+              {focusIdx + 1} / {tasks.length}
             </span>
             <button
               type="button"
               disabled={focusIdx >= tasks.length - 1}
               onClick={() => setFocusIdx((i) => Math.min(tasks.length - 1, i + 1))}
-              className="flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
+              className="flex min-h-11 items-center gap-1 rounded-lg border px-3 py-2 text-xs font-semibold disabled:opacity-40 sm:min-h-0 sm:py-1.5"
               style={{
                 borderColor: 'var(--border-color)',
                 backgroundColor: 'var(--bg-subtle)',
               }}
             >
-              <span>Следующее</span>
+              <span>Далее</span>
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
@@ -400,6 +400,48 @@ export function BankExplorer({
             onSelfCheck={onSelfCheck}
             defaultTextOpen={true}
           />
+
+          {/* Нижняя полоса навигации для удобства одной рукой на телефоне */}
+          <div
+            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:hidden"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+            }}
+          >
+            <button
+              type="button"
+              disabled={focusIdx === 0}
+              onClick={() => {
+                setFocusIdx((i) => Math.max(0, i - 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex min-h-11 items-center gap-1 rounded-lg border px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
+              style={{
+                borderColor: 'var(--border-color)',
+                backgroundColor: 'var(--bg-subtle)',
+              }}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              <span>Назад</span>
+            </button>
+            <span className="font-mono-id text-xs font-bold">
+              {focusIdx + 1} / {tasks.length}
+            </span>
+            <button
+              type="button"
+              disabled={focusIdx >= tasks.length - 1}
+              onClick={() => {
+                setFocusIdx((i) => Math.min(tasks.length - 1, i + 1));
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              className="flex min-h-11 items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-40"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <span>Далее</span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       ) : (
         <div className="space-y-4">

@@ -81,7 +81,9 @@ body {
   font-size: 1.035rem;
   line-height: 1.72;
   color: var(--text-primary);
+  max-width: 100%;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .fipi-content p {
@@ -109,11 +111,23 @@ body {
   text-decoration-thickness: 1.5px;
 }
 
+.fipi-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.65rem 0;
+}
+
+.fipi-table-wrap table {
+  margin: 0;
+}
+
 .fipi-content table {
   width: 100%;
   border-collapse: collapse;
   margin: 0.65rem 0;
-  font-size: 0.96rem;
+  font-size: 0.94rem;
 }
 
 .fipi-content td,
@@ -141,11 +155,23 @@ body {
   font-size: 0.99rem;
   line-height: 1.6;
   color: var(--text-primary);
+  max-width: 100%;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .fipi-option-html p {
   margin: 0;
+}
+
+/* Скрытый скроллбар для мобильных горизонтальных полос */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Скроллбар для полосы номеров */

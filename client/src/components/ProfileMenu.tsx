@@ -9,6 +9,7 @@ import {
   Loader2,
   Compass,
   ChevronDown,
+  Download,
 } from 'lucide-react';
 import type { SyncStatus, UserProfile } from '../types';
 
@@ -16,6 +17,8 @@ interface ProfileMenuProps {
   user: UserProfile | null;
   dayStreak: number;
   syncStatus: SyncStatus;
+  canInstallApp?: boolean;
+  onInstallApp?: () => void;
   onOpenAuth: () => void;
   onOpenSettings: () => void;
   onOpenPlan: () => void;
@@ -34,6 +37,8 @@ export function ProfileMenu({
   user,
   dayStreak,
   syncStatus,
+  canInstallApp = false,
+  onInstallApp,
   onOpenAuth,
   onOpenSettings,
   onOpenPlan,
@@ -55,21 +60,40 @@ export function ProfileMenu({
 
   if (!user) {
     return (
-      <button
-        type="button"
-        onClick={onOpenAuth}
-        title="Войдите или создайте профиль, чтобы синхронизировать прогресс между устройствами"
-        className="flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:opacity-90"
-        style={{
-          borderColor: 'var(--accent-border)',
-          backgroundColor: 'var(--accent-soft)',
-          color: 'var(--accent)',
-        }}
-      >
-        <User className="h-3.5 w-3.5 shrink-0" />
-        <span className="hidden sm:inline">Войти / Профиль</span>
-        <span className="sm:hidden">Войти</span>
-      </button>
+      <div className="flex items-center gap-1.5">
+        {canInstallApp && onInstallApp && (
+          <button
+            type="button"
+            onClick={onInstallApp}
+            title="Установить приложение на устройство"
+            aria-label="Установить приложение"
+            className="flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors hover:opacity-85"
+            style={{
+              borderColor: 'var(--border-color)',
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--accent)',
+            }}
+          >
+            <Download className="h-3.5 w-3.5 shrink-0" />
+            <span className="hidden lg:inline">Установить</span>
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={onOpenAuth}
+          title="Войдите или создайте профиль, чтобы синхронизировать прогресс между устройствами"
+          className="flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors hover:opacity-90"
+          style={{
+            borderColor: 'var(--accent-border)',
+            backgroundColor: 'var(--accent-soft)',
+            color: 'var(--accent)',
+          }}
+        >
+          <User className="h-3.5 w-3.5 shrink-0" />
+          <span className="hidden xl:inline">Войти / Профиль</span>
+          <span className="xl:hidden">Войти</span>
+        </button>
+      </div>
     );
   }
 
@@ -169,6 +193,21 @@ export function ProfileMenu({
               <Settings className="h-4 w-4" style={{ color: 'var(--text-secondary)' }} />
               <span>Мой профиль и настройки</span>
             </button>
+            {canInstallApp && onInstallApp && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onInstallApp();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors hover:opacity-80"
+                style={{ color: 'var(--accent)' }}
+              >
+                <Download className="h-4 w-4" />
+                <span>Установить приложение</span>
+              </button>
+            )}
             <div className="my-1 border-t" style={{ borderColor: 'var(--border-color)' }} />
             <button
               type="button"

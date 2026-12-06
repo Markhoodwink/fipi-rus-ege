@@ -172,7 +172,7 @@ export function MistakesView({
       ) : drillMode && tasks[drillIdx] ? (
         <div className="space-y-3">
           <div
-            className="flex items-center justify-between rounded-xl border px-4 py-2.5 text-xs"
+            className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs sm:px-4 sm:py-2.5"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-color)',
@@ -182,22 +182,22 @@ export function MistakesView({
               type="button"
               disabled={drillIdx === 0}
               onClick={() => setDrillIdx((i) => Math.max(0, i - 1))}
-              className="rounded-lg border px-3 py-1.5 font-medium disabled:opacity-40"
+              className="min-h-11 rounded-lg border px-3 py-2 font-semibold disabled:opacity-40 sm:min-h-0 sm:py-1.5"
               style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
             >
-              ← Предыдущая
+              ← Назад
             </button>
-            <span className="font-mono-id font-semibold">
-              Ошибка {drillIdx + 1} из {tasks.length}
+            <span className="font-mono-id font-bold">
+              {drillIdx + 1} / {tasks.length}
             </span>
             <button
               type="button"
               disabled={drillIdx >= tasks.length - 1}
               onClick={() => setDrillIdx((i) => Math.min(tasks.length - 1, i + 1))}
-              className="rounded-lg border px-3 py-1.5 font-medium disabled:opacity-40"
+              className="min-h-11 rounded-lg border px-3 py-2 font-semibold disabled:opacity-40 sm:min-h-0 sm:py-1.5"
               style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
             >
-              Следующая →
+              Далее →
             </button>
           </div>
           <TaskCard

@@ -20,7 +20,7 @@ export function createApp({
   fipiProxy,
   profileStore = new ProfileStore(),
   authRateLimitOptions,
-  appVersion = '1.1.0',
+  appVersion = '1.2.0',
   basePath = process.env.BASE_PATH || '',
   clientDistDir = path.join(ROOT_DIR, 'client', 'dist'),
   assetsDir = path.join(ROOT_DIR, 'public', 'fipi-assets'),
@@ -64,6 +64,12 @@ export function createApp({
       maxAge: '7d',
       setHeaders(res, filePath) {
         if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (filePath.endsWith('sw.js')) {
+          res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-cache');
+        } else if (filePath.endsWith('manifest.webmanifest')) {
+          res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
         }
       },

@@ -93,7 +93,7 @@ function DailyProgressRing({ pct }: { pct: number }) {
   const offset = circumference - (clamped / 100) * circumference;
 
   return (
-    <svg className="h-14 w-14 shrink-0 -rotate-90" viewBox="0 0 54 54" aria-hidden="true">
+    <svg className="h-11 w-11 shrink-0 -rotate-90 sm:h-14 sm:w-14" viewBox="0 0 54 54" aria-hidden="true">
       <circle
         cx="27"
         cy="27"
@@ -297,15 +297,15 @@ export function LearningPlanView({
           </div>
         ) : (
           <>
-            {/* Навигатор по заданиям сессии */}
+            {/* Навигатор по заданиям сессии (горизонтальный скролл на смартфонах) */}
             <div
-              className="rounded-xl border p-3"
+              className="rounded-xl border p-2.5 sm:p-3"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-color)',
               }}
             >
-              <div className="flex flex-wrap gap-1.5">
+              <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
                 {items.map((item, idx) => {
                   const isCurrent = idx === sessionIdx;
                   const outcome = sessionOutcomes[item.task.fipiId];
@@ -329,7 +329,7 @@ export function LearningPlanView({
                       key={`${item.task.fipiId}-${idx}`}
                       type="button"
                       onClick={() => setSessionIdx(idx)}
-                      className="font-mono-id flex h-8 min-w-9 items-center justify-center rounded-md border px-2 text-xs font-bold transition-all"
+                      className="font-mono-id flex h-9 min-w-9 shrink-0 items-center justify-center rounded-md border px-2 text-xs font-bold transition-all sm:h-8"
                       style={{
                         backgroundColor: bg,
                         color: fg,
@@ -396,41 +396,58 @@ export function LearningPlanView({
               />
             )}
 
-            {/* Навигация вперёд/назад */}
-            <div className="flex items-center justify-between gap-2">
+            {/* Навигация вперёд/назад (удобные кнопки 44px+ для мобильных) */}
+            <div
+              className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-color)',
+              }}
+            >
               <button
                 type="button"
                 disabled={sessionIdx === 0}
-                onClick={() => setSessionIdx((i) => Math.max(0, i - 1))}
-                className="flex items-center gap-1 rounded-lg border px-4 py-2 text-xs font-semibold disabled:opacity-40"
+                onClick={() => {
+                  setSessionIdx((i) => Math.max(0, i - 1));
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className="flex min-h-11 items-center gap-1 rounded-lg border px-3.5 py-2 text-xs font-semibold disabled:opacity-40 sm:px-4"
                 style={{
                   borderColor: 'var(--border-color)',
                   backgroundColor: 'var(--bg-surface)',
                 }}
               >
                 <ChevronLeft className="h-4 w-4" />
-                <span>Предыдущее</span>
+                <span>Назад</span>
               </button>
+
+              <span className="font-mono-id text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+                {sessionIdx + 1} / {items.length}
+              </span>
 
               {sessionIdx < items.length - 1 ? (
                 <button
                   type="button"
-                  onClick={() => setSessionIdx((i) => Math.min(items.length - 1, i + 1))}
-                  className="flex items-center gap-1 rounded-lg px-4 py-2 text-xs font-semibold text-white"
+                  onClick={() => {
+                    setSessionIdx((i) => Math.min(items.length - 1, i + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="flex min-h-11 items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-semibold text-white sm:px-4"
                   style={{ backgroundColor: 'var(--accent)' }}
                 >
-                  <span>Следующее задание</span>
+                  <span className="sm:hidden">Далее</span>
+                  <span className="hidden sm:inline">Следующее задание</span>
                   <ChevronRight className="h-4 w-4" />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setSessionFinished(true)}
-                  className="flex items-center gap-1 rounded-lg px-4 py-2 text-xs font-semibold text-white"
+                  className="flex min-h-11 items-center gap-1 rounded-lg px-3.5 py-2 text-xs font-semibold text-white sm:px-4"
                   style={{ backgroundColor: 'var(--success)' }}
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  <span>Завершить тренировку</span>
+                  <span>Завершить</span>
                 </button>
               )}
             </div>
@@ -472,10 +489,10 @@ export function LearningPlanView({
       )}
 
       {/* Верхняя сводка: цель на день, серия, отсчёт до ЕГЭ и прогноз балла */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {/* Прогресс за сегодня */}
         <div
-          className="flex items-center gap-3.5 rounded-xl border p-4"
+          className="flex items-center gap-2.5 rounded-xl border p-3 sm:gap-3.5 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
@@ -484,83 +501,83 @@ export function LearningPlanView({
         >
           <DailyProgressRing pct={activity.dailyProgressPct} />
           <div className="min-w-0">
-            <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              Решено сегодня
+            <div className="text-[11px] font-medium sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+              Сегодня
             </div>
-            <div className="font-mono-id mt-0.5 text-xl font-bold">
+            <div className="font-mono-id mt-0.5 text-lg font-bold sm:text-xl">
               {activity.solvedToday} / {activity.dailyGoal}
             </div>
-            <div className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            <div className="truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
               {activity.dailyProgressPct >= 100
-                ? 'Дневная цель выполнена!'
-                : `Выполнено ${activity.dailyProgressPct}% цели`}
+                ? 'Цель выполнена!'
+                : `${activity.dailyProgressPct}% цели`}
             </div>
           </div>
         </div>
 
         {/* Серия дней */}
         <div
-          className="rounded-xl border p-4"
+          className="rounded-xl border p-3 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            <Flame className="h-4 w-4" style={{ color: 'var(--warning)' }} />
-            <span>Серия занятий</span>
+          <div className="flex items-center gap-1.5 text-[11px] font-medium sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+            <Flame className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--warning)' }} />
+            <span className="truncate">Серия занятий</span>
           </div>
-          <div className="font-mono-id mt-1.5 text-2xl font-bold">
+          <div className="font-mono-id mt-1.5 text-xl font-bold sm:text-2xl">
             {activity.currentDayStreak} дн.
           </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-            Лучшая серия: {activity.bestDayStreak} дн. • Верно подряд: {activity.answerStreak}
+          <div className="mt-0.5 text-[10px] leading-snug sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+            Рекорд: {activity.bestDayStreak} дн. • Подряд: {activity.answerStreak}
           </div>
         </div>
 
         {/* Обратный отсчёт до ЕГЭ */}
         <div
-          className="rounded-xl border p-4"
+          className="rounded-xl border p-3 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              <Calendar className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-              <span>До экзамена</span>
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex min-w-0 items-center gap-1 text-[11px] font-medium sm:gap-1.5 sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+              <Calendar className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--accent)' }} />
+              <span className="truncate">До экзамена</span>
             </div>
             <button
               type="button"
               onClick={onOpenSettings}
-              className="text-[11px] font-semibold underline underline-offset-2"
+              className="shrink-0 text-[10px] font-semibold underline underline-offset-2 sm:text-[11px]"
               style={{ color: 'var(--accent)' }}
             >
-              Изменить
+              Изм.
             </button>
           </div>
           {forecast.daysUntilExam !== null ? (
             <>
-              <div className="font-mono-id mt-1.5 text-2xl font-bold">
+              <div className="font-mono-id mt-1.5 text-xl font-bold sm:text-2xl">
                 {forecast.daysUntilExam > 0 ? `${forecast.daysUntilExam} дн.` : 'Сегодня'}
               </div>
-              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                Дата ЕГЭ: {forecast.examDate}
+              <div className="mt-0.5 truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                ЕГЭ: {forecast.examDate}
               </div>
             </>
           ) : (
             <div className="mt-1.5">
-              <div className="text-sm font-semibold">Дата не задана</div>
+              <div className="text-xs font-semibold sm:text-sm">Дата не задана</div>
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="mt-1 text-[11px] font-medium underline underline-offset-2"
+                className="mt-1 text-left text-[10px] font-medium underline underline-offset-2 sm:text-[11px]"
                 style={{ color: 'var(--accent)' }}
               >
-                Указать дату ЕГЭ для отсчёта →
+                Указать дату ЕГЭ →
               </button>
             </div>
           )}
@@ -568,39 +585,39 @@ export function LearningPlanView({
 
         {/* Прогноз балла ЕГЭ vs Цель */}
         <div
-          className="rounded-xl border p-4"
+          className="rounded-xl border p-3 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--accent-border)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-              <Target className="h-4 w-4" style={{ color: 'var(--accent)' }} />
-              <span>Прогноз балла ЕГЭ</span>
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex min-w-0 items-center gap-1 text-[11px] font-medium sm:gap-1.5 sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+              <Target className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--accent)' }} />
+              <span className="truncate">Прогноз ЕГЭ</span>
             </div>
             <button
               type="button"
               onClick={onOpenSettings}
               title="Настроить целевой балл"
-              className="rounded p-1 hover:opacity-75"
+              className="shrink-0 rounded p-1 hover:opacity-75"
               style={{ color: 'var(--text-muted)' }}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="font-mono-id text-2xl font-bold" style={{ color: 'var(--accent)' }}>
+          <div className="mt-1.5 flex items-baseline gap-1">
+            <span className="font-mono-id text-xl font-bold sm:text-2xl" style={{ color: 'var(--accent)' }}>
               ~{forecast.projectedSecondary}
             </span>
-            <span className="font-mono-id text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+            <span className="font-mono-id text-xs font-semibold sm:text-sm" style={{ color: 'var(--text-muted)' }}>
               / {forecast.targetScore}
             </span>
           </div>
-          <div className="mt-0.5 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+          <div className="mt-0.5 text-[10px] leading-snug sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
             {forecast.gapToTarget > 0
-              ? `До цели +${forecast.gapToTarget} б. • ${forecast.projectedPrimary}/50 перв.`
+              ? `До цели +${forecast.gapToTarget} б. • ${forecast.projectedPrimary}/50`
               : `Цель ${forecast.targetScore} б. достигнута!`}
           </div>
         </div>
@@ -887,7 +904,7 @@ export function LearningPlanView({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0 sm:flex-wrap sm:items-center">
                   <button
                     type="button"
                     disabled={loadingSession}
@@ -906,11 +923,11 @@ export function LearningPlanView({
                         });
                       }
                     }}
-                    className="flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-0 sm:px-3.5"
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
-                    <Play className="h-3.5 w-3.5" />
-                    <span>Отработать тему</span>
+                    <Play className="h-3.5 w-3.5 shrink-0" />
+                    <span>Отработать</span>
                   </button>
 
                   <button
@@ -922,14 +939,14 @@ export function LearningPlanView({
                       })
                     }
                     title="Открыть задания этой темы в банке ФИПИ"
-                    className="flex items-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium"
+                    className="flex min-h-11 items-center justify-center gap-1 rounded-lg border px-2.5 py-2 text-xs font-medium sm:min-h-0"
                     style={{
                       borderColor: 'var(--border-color)',
                       backgroundColor: 'var(--bg-surface)',
                       color: 'var(--text-secondary)',
                     }}
                   >
-                    <BookOpen className="h-3.5 w-3.5" />
+                    <BookOpen className="h-3.5 w-3.5 shrink-0" />
                     <span>В банк</span>
                   </button>
                 </div>

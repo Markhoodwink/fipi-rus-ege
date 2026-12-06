@@ -108,9 +108,9 @@ export function StatsDashboard({
   return (
     <div className="space-y-5">
       {/* Ключевые показатели */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
         <div
-          className="rounded-xl border p-4"
+          className="rounded-xl border p-3 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-color)',

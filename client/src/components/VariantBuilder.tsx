@@ -612,15 +612,21 @@ export function VariantBuilder({
         </div>
       )}
 
-      {/* Навигатор заданий варианта */}
+      {/* Навигатор заданий варианта (горизонтальный скролл на мобильных) */}
       <div
-        className="rounded-xl border p-3"
+        className="rounded-xl border p-2.5 sm:p-3"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-color)',
         }}
       >
-        <div className="flex flex-wrap gap-1.5">
+        <div className="mb-2 flex items-center justify-between text-[11px] sm:hidden" style={{ color: 'var(--text-muted)' }}>
+          <span>Навигация по варианту (листайте влево/вправо)</span>
+          <span className="font-mono-id font-bold" style={{ color: 'var(--accent)' }}>
+            {activeIdx + 1} / {activeTasks.length}
+          </span>
+        </div>
+        <div className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto pb-0.5 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {activeTasks.map((task, idx) => {
             const isCurrent = idx === activeIdx;
             const hasAns = Boolean((answers[task.fipiId] || '').trim());
@@ -655,7 +661,7 @@ export function VariantBuilder({
                 key={`${task.fipiId}-${idx}`}
                 type="button"
                 onClick={() => setActiveIdx(idx)}
-                className="font-mono-id flex h-8 min-w-9 items-center justify-center rounded-md border px-2 text-xs font-bold transition-all"
+                className="font-mono-id flex h-9 min-w-10 shrink-0 items-center justify-center rounded-md border px-2 text-xs font-bold transition-all sm:h-8 sm:min-w-9"
                 style={{
                   backgroundColor: bg,
                   color: fg,
@@ -693,30 +699,47 @@ export function VariantBuilder({
       )}
 
       {/* Кнопки перехода между заданиями */}
-      <div className="flex items-center justify-between gap-2">
+      <div
+        className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-color)',
+        }}
+      >
         <button
           type="button"
           disabled={activeIdx === 0}
-          onClick={() => setActiveIdx((i) => Math.max(0, i - 1))}
-          className="rounded-lg border px-4 py-2 text-xs font-semibold disabled:opacity-40"
+          onClick={() => {
+            setActiveIdx((i) => Math.max(0, i - 1));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="min-h-11 rounded-lg border px-3.5 py-2 text-xs font-semibold disabled:opacity-40 sm:px-4"
           style={{
             borderColor: 'var(--border-color)',
             backgroundColor: 'var(--bg-surface)',
           }}
         >
-          ← Предыдущее задание
+          <span className="sm:hidden">← Назад</span>
+          <span className="hidden sm:inline">← Предыдущее задание</span>
         </button>
+        <span className="font-mono-id text-xs font-bold" style={{ color: 'var(--text-secondary)' }}>
+          {activeIdx + 1} / {activeTasks.length}
+        </span>
         <button
           type="button"
           disabled={activeIdx >= activeTasks.length - 1}
-          onClick={() => setActiveIdx((i) => Math.min(activeTasks.length - 1, i + 1))}
-          className="rounded-lg border px-4 py-2 text-xs font-semibold disabled:opacity-40"
+          onClick={() => {
+            setActiveIdx((i) => Math.min(activeTasks.length - 1, i + 1));
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          className="min-h-11 rounded-lg border px-3.5 py-2 text-xs font-semibold disabled:opacity-40 sm:px-4"
           style={{
             borderColor: 'var(--border-color)',
             backgroundColor: 'var(--bg-surface)',
           }}
         >
-          Следующее задание →
+          <span className="sm:hidden">Далее →</span>
+          <span className="hidden sm:inline">Следующее задание →</span>
         </button>
       </div>
     </div>

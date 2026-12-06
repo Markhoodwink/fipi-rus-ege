@@ -37,6 +37,8 @@ import {
   saveProgress,
 } from './lib/storage';
 import { Header } from './components/Header';
+import { MobileBottomNav } from './components/MobileBottomNav';
+import { InstallAppPrompt } from './components/InstallAppPrompt';
 import { ChangelogModal } from './components/ChangelogModal';
 import { AuthModal } from './components/AuthModal';
 import { ProfileSettingsModal } from './components/ProfileSettingsModal';
@@ -45,11 +47,19 @@ import { BankExplorer } from './components/BankExplorer';
 import { VariantBuilder } from './components/VariantBuilder';
 import { MistakesView } from './components/MistakesView';
 import { StatsDashboard } from './components/StatsDashboard';
+import {
+  parseInitialTabFromSearch,
+  syncThemeColorMeta,
+  usePwaInstall,
+} from './lib/pwa';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.1.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.0';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
+    parseInitialTabFromSearch(typeof window !== 'undefined' ? window.location.search : '')
+  );
+  const pwa = usePwaInstall();
   const [progress, setProgress] = useState<UserProgressStore>(() => loadProgress());
   const [meta, setMeta] = useState<MetaResponse | null>(null);
   const [metaLoading, setMetaLoading] = useState(true);
@@ -71,9 +81,10 @@ export function App() {
   const userRef = useRef(user);
   userRef.current = user;
 
-  // Синхронизация темы с атрибутом html[data-theme]
+  // Синхронизация темы с атрибутом html[data-theme] и meta[name="theme-color"]
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', progress.theme);
+    syncThemeColorMeta(progress.theme);
   }, [progress.theme]);
 
   // Автосохранение прогресса в localStorage (schemaVersion: 2)
@@ -587,12 +598,15 @@ export function App() {
         user={user}
         dayStreak={adaptive.activity.currentDayStreak}
         syncStatus={syncStatus}
+        canInstallApp={pwa.canInstall}
+        onInstallApp={() => void pwa.promptInstall()}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenSettings={() => setSettingsModalOpen(true)}
         onLogout={() => void handleLogout()}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3 py-5 sm:px-6 sm:py-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-10">
+        <InstallAppPrompt pwa={pwa} />
         {metaLoading ? (
           <div
             className="flex items-center justify-center gap-2.5 rounded-xl border py-20 text-sm"
@@ -697,7 +711,7 @@ export function App() {
       </main>
 
       <footer
-        className="mt-auto border-t py-4 text-center text-xs"
+        className="mt-auto mb-14 border-t py-4 text-center text-xs md:mb-0"
         style={{
           borderColor: 'var(--border-color)',
           color: 'var(--text-muted)',
@@ -714,6 +728,12 @@ export function App() {
           </button>
         </div>
       </footer>
+
+      <MobileBottomNav
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        mistakesCount={mistakesCount}
+      />
 
       <ChangelogModal
         open={changelogOpen}

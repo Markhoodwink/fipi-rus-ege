@@ -58,9 +58,15 @@ export function FilterPanel({
   const shortThemeLabel = (name: string) =>
     name.length > 56 ? `${name.slice(0, 53)}…` : name;
 
+  const secondaryFilterCount =
+    (selectedTheme ? 1 : 0) +
+    (statusFilter !== 'all' ? 1 : 0) +
+    (answerType !== 'all' ? 1 : 0) +
+    (sortMode !== 'ege_asc' ? 1 : 0);
+
   return (
     <section
-      className="rounded-xl border p-3.5 sm:p-4"
+      className="rounded-xl border p-3 sm:p-4"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-color)',
@@ -69,7 +75,7 @@ export function FilterPanel({
       aria-label="Поиск, фильтры и сортировка"
     >
       {/* Верхняя строка: поиск + мобильная кнопка фильтров + режим просмотра */}
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-2.5">
         <div className="relative min-w-0 flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
@@ -79,8 +85,8 @@ export function FilterPanel({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
-            placeholder="Поиск по тексту задания или номеру ФИПИ (например, DFB145)…"
-            className="w-full rounded-lg border py-2 pr-8 pl-9 text-sm focus:outline-none"
+            placeholder="Поиск по тексту или ID ФИПИ (DFB145)…"
+            className="min-h-11 w-full rounded-lg border py-2 pr-9 pl-9 text-base focus:outline-none sm:min-h-0 sm:text-sm"
             style={{
               borderColor: 'var(--border-color)',
               backgroundColor: 'var(--bg-page)',
@@ -92,63 +98,85 @@ export function FilterPanel({
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="Очистить поиск"
-              className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-0.5 hover:opacity-75"
+              className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1.5 hover:opacity-75"
               style={{ color: 'var(--text-muted)' }}
             >
-              <X className="h-3.5 w-3.5" />
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileFiltersOpen((v) => !v)}
-          className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium sm:hidden"
-          style={{
-            borderColor: 'var(--border-color)',
-            backgroundColor: mobileFiltersOpen ? 'var(--accent-soft)' : 'var(--bg-subtle)',
-            color: mobileFiltersOpen ? 'var(--accent)' : 'var(--text-primary)',
-          }}
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          <span>Фильтры</span>
-        </button>
+        <div className="flex items-center justify-between gap-2 md:justify-end">
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            aria-expanded={mobileFiltersOpen}
+            className="flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold md:hidden"
+            style={{
+              borderColor:
+                mobileFiltersOpen || secondaryFilterCount > 0
+                  ? 'var(--accent)'
+                  : 'var(--border-color)',
+              backgroundColor:
+                mobileFiltersOpen || secondaryFilterCount > 0
+                  ? 'var(--accent-soft)'
+                  : 'var(--bg-subtle)',
+              color:
+                mobileFiltersOpen || secondaryFilterCount > 0
+                  ? 'var(--accent)'
+                  : 'var(--text-primary)',
+            }}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            <span>Фильтры</span>
+            {secondaryFilterCount > 0 && (
+              <span
+                className="font-mono-id rounded-full px-1.5 py-0.2 text-[10px] font-bold text-white"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {secondaryFilterCount}
+              </span>
+            )}
+          </button>
 
-        {/* Режим просмотра: Лента / Фокус */}
-        <div
-          className="flex shrink-0 rounded-lg border p-0.5"
-          style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
-        >
-          <button
-            type="button"
-            onClick={() => onViewModeChange('list')}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
-            style={{
-              backgroundColor: viewMode === 'list' ? 'var(--bg-surface)' : 'transparent',
-              color: viewMode === 'list' ? 'var(--text-primary)' : 'var(--text-muted)',
-            }}
+          {/* Режим просмотра: Лента / Фокус */}
+          <div
+            className="flex shrink-0 rounded-lg border p-0.5"
+            style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--bg-subtle)' }}
           >
-            <List className="h-3.5 w-3.5" />
-            <span>Лента заданий</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange('focus')}
-            className="flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
-            style={{
-              backgroundColor: viewMode === 'focus' ? 'var(--bg-surface)' : 'transparent',
-              color: viewMode === 'focus' ? 'var(--text-primary)' : 'var(--text-muted)',
-            }}
-          >
-            <Maximize2 className="h-3.5 w-3.5" />
-            <span>Режим фокуса</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange('list')}
+              className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                backgroundColor: viewMode === 'list' ? 'var(--bg-surface)' : 'transparent',
+                color: viewMode === 'list' ? 'var(--text-primary)' : 'var(--text-muted)',
+              }}
+            >
+              <List className="h-3.5 w-3.5" />
+              <span className="sm:hidden">Лента</span>
+              <span className="hidden sm:inline">Лента заданий</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange('focus')}
+              className="flex min-h-9 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                backgroundColor: viewMode === 'focus' ? 'var(--bg-surface)' : 'transparent',
+                color: viewMode === 'focus' ? 'var(--text-primary)' : 'var(--text-muted)',
+              }}
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="sm:hidden">Фокус</span>
+              <span className="hidden sm:inline">Режим фокуса</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Сетка фильтров и сортировки */}
+      {/* Сетка фильтров и сортировки (на мобильных сворачивается в аккордеон) */}
       <div
-        className={`mt-3 grid-cols-1 gap-2.5 sm:grid sm:grid-cols-2 lg:grid-cols-4 ${
+        className={`mt-3 grid-cols-1 gap-2.5 md:grid md:grid-cols-2 lg:grid-cols-4 ${
           mobileFiltersOpen ? 'grid' : 'hidden'
         }`}
       >

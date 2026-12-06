@@ -62,27 +62,29 @@ export function ActivityHeatmap({
         </div>
       </div>
 
-      <div className="mt-3.5 grid grid-cols-10 gap-1.5 sm:grid-cols-15">
-        {days.map((day) => {
-          const st = LEVEL_STYLES[day.level];
-          const label = formatShortRussianDate(day.date);
-          return (
-            <div
-              key={day.date}
-              title={`${label}: решено ${day.solved}, верно ${day.correct}`}
-              className="group relative flex aspect-square flex-col items-center justify-center rounded-md border text-[10px] font-semibold transition-transform hover:scale-105"
-              style={{
-                backgroundColor: st.bg,
-                borderColor: st.border,
-                color: day.level >= 3 ? '#FFFFFF' : 'var(--text-muted)',
-              }}
-            >
-              <span className="font-mono-id leading-none">
-                {day.solved > 0 ? day.solved : ''}
-              </span>
-            </div>
-          );
-        })}
+      <div className="thin-scrollbar mt-3.5 overflow-x-auto pb-1">
+        <div className="grid min-w-[300px] grid-cols-10 gap-1.5 sm:min-w-0 sm:grid-cols-15">
+          {days.map((day) => {
+            const st = LEVEL_STYLES[day.level];
+            const label = formatShortRussianDate(day.date);
+            return (
+              <div
+                key={day.date}
+                title={`${label}: решено ${day.solved}, верно ${day.correct}`}
+                className="group relative flex aspect-square flex-col items-center justify-center rounded-md border text-[10px] font-semibold transition-transform hover:scale-105"
+                style={{
+                  backgroundColor: st.bg,
+                  borderColor: st.border,
+                  color: day.level >= 3 ? '#FFFFFF' : 'var(--text-muted)',
+                }}
+              >
+                <span className="font-mono-id leading-none">
+                  {day.solved > 0 ? day.solved : ''}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <div
