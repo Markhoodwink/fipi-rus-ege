@@ -53,7 +53,7 @@ import {
   usePwaInstall,
 } from './lib/pwa';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.1';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
@@ -80,6 +80,8 @@ export function App() {
   progressRef.current = progress;
   const userRef = useRef(user);
   userRef.current = user;
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
 
   // Синхронизация темы с атрибутом html[data-theme] и meta[name="theme-color"]
   useEffect(() => {
@@ -518,16 +520,29 @@ export function App() {
     []
   );
 
+  const handleTabChange = useCallback((nextTab: ActiveTab) => {
+    if (activeTabRef.current !== nextTab && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+    setActiveTab(nextTab);
+  }, []);
+
   const handleJumpToBank = useCallback((opts: { egeNumbers?: number[]; theme?: string }) => {
     setJumpEgeNumbers(opts.egeNumbers);
     setJumpTheme(opts.theme);
     setActiveTab('bank');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const handleJumpToEgeNumber = useCallback((num: number) => {
     setJumpEgeNumbers([num]);
     setJumpTheme(undefined);
     setActiveTab('bank');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
   }, []);
 
   const handleClearJump = useCallback(() => {
@@ -588,7 +603,7 @@ export function App() {
     <div className="flex min-h-screen flex-col">
       <Header
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         theme={progress.theme}
         onToggleTheme={handleToggleTheme}
         version={APP_VERSION}
@@ -692,7 +707,7 @@ export function App() {
                 onSaveNote={handleSaveNote}
                 onRecordAttempt={handleRecordAttempt}
                 onSelfCheck={handleSelfCheck}
-                onGoToBank={() => setActiveTab('bank')}
+                onGoToBank={() => handleTabChange('bank')}
               />
             )}
 
@@ -731,7 +746,7 @@ export function App() {
 
       <MobileBottomNav
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         mistakesCount={mistakesCount}
       />
 

@@ -1,6 +1,5 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Inbox } from 'lucide-react';
-import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Loader2, Inbox, RefreshCw } from 'lucide-react';
 import type {
   AttemptSource,
   FipiTask,
@@ -10,6 +9,11 @@ import type {
   UserProgressStore,
 } from '../types';
 import { fetchTasks } from '../lib/api';
+import {
+  applyClientStatusAndSort,
+  getClientFilterIds,
+  isProgressDependentBankView,
+} from '../lib/taskListStability';
 import { EgeNumberStrip } from './EgeNumberStrip';
 import { FilterPanel } from './FilterPanel';
 import { TaskCard } from './TaskCard';
@@ -65,6 +69,13 @@ export function BankExplorer({
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadedFilterStamp, setLoadedFilterStamp] = useState('');
+
+  // Всегда держим актуальный прогресс в ref, чтобы ответы, заметки и закладки
+  // НИКОГДА не перезапускали загрузку списка и не сбрасывали прокрутку страницы.
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const requestSeqRef = useRef(0);
 
   useEffect(() => {
     const hasNums = Boolean(initialEgeNumbers && initialEgeNumbers.length > 0);
@@ -77,32 +88,29 @@ export function BankExplorer({
     }
   }, [initialEgeNumbers, initialTheme, onClearInitialFilter]);
 
-  // Дебаунс строки поиска (300 мс)
+  // Дебаунс строки поиска (300 мс) — не дёргаем на первом рендере, если текст не менялся
   useEffect(() => {
+    if (searchInput === debouncedSearch) return;
     const timer = setTimeout(() => {
       setDebouncedSearch(searchInput);
       setPage(1);
     }, 300);
     return () => clearTimeout(timer);
-  }, [searchInput]);
+  }, [searchInput, debouncedSearch]);
 
-  // Клиентские ID-фильтры для статусов «Решённые верно», «С ошибками», «В избранном»
-  const clientFilterIds = useMemo(() => {
-    if (statusFilter === 'favorite') {
-      return progress.favorites;
+  const isProgressDependent = isProgressDependentBankView(statusFilter, sortMode);
+
+  const progressFilterStamp = useMemo(() => {
+    if (!isProgressDependent) return '';
+    const statusParts: string[] = [];
+    for (const [id, entry] of Object.entries(progress.tasks)) {
+      statusParts.push(`${id}:${entry.status}`);
     }
-    if (statusFilter === 'correct') {
-      return Object.values(progress.tasks)
-        .filter((t) => isCorrectStatus(t.status))
-        .map((t) => t.fipiId);
-    }
-    if (statusFilter === 'mistake') {
-      return Object.values(progress.tasks)
-        .filter((t) => isWrongStatus(t.status))
-        .map((t) => t.fipiId);
-    }
-    return null;
-  }, [statusFilter, progress.favorites, progress.tasks]);
+    return `${statusParts.join(',')}|${progress.favorites.join(',')}`;
+  }, [isProgressDependent, progress.tasks, progress.favorites]);
+
+  const progressFilterStampRef = useRef(progressFilterStamp);
+  progressFilterStampRef.current = progressFilterStamp;
 
   const needsClientPostSort =
     statusFilter === 'unsolved' ||
@@ -110,11 +118,18 @@ export function BankExplorer({
     sortMode === 'mistakes_first';
 
   const loadTasks = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    const snapshot = progressRef.current;
+    const stampAtRequest = progressFilterStampRef.current;
+    const clientFilterIds = getClientFilterIds(statusFilter, snapshot);
+
     // Если выбран фильтр по сохранённым ID (например «В избранном»), но список пуст — сразу пустой ответ
     if (clientFilterIds && clientFilterIds.length === 0) {
+      if (seq !== requestSeqRef.current) return;
       setTasks([]);
       setTotal(0);
       setTotalPages(1);
+      setLoadedFilterStamp(stampAtRequest);
       setLoading(false);
       return;
     }
@@ -137,53 +152,33 @@ export function BankExplorer({
         limit,
       });
 
-      let list = res.items;
-      if (statusFilter === 'unsolved') {
-        list = list.filter((t) => {
-          const st = progress.tasks[t.fipiId]?.status;
-          return !st || st === 'unsolved';
-        });
-      }
+      if (seq !== requestSeqRef.current) return;
 
-      if (sortMode === 'unsolved_first') {
-        const rank = (id: string) => {
-          const st = progress.tasks[id]?.status;
-          if (!st || st === 'unsolved') return 0;
-          if (isWrongStatus(st)) return 1;
-          return 2;
-        };
-        list = [...list].sort((a, b) => rank(a.fipiId) - rank(b.fipiId));
-      } else if (sortMode === 'mistakes_first') {
-        const rank = (id: string) => {
-          const st = progress.tasks[id]?.status;
-          if (isWrongStatus(st)) return 0;
-          if (!st || st === 'unsolved') return 1;
-          return 2;
-        };
-        list = [...list].sort((a, b) => rank(a.fipiId) - rank(b.fipiId));
-      }
+      const list = applyClientStatusAndSort(res.items, statusFilter, sortMode, snapshot);
 
       setTasks(list);
       setTotal(statusFilter === 'unsolved' ? list.length : res.pagination.total);
       setTotalPages(res.pagination.totalPages);
       setFocusIdx(0);
+      setLoadedFilterStamp(stampAtRequest);
     } catch (err) {
+      if (seq !== requestSeqRef.current) return;
       setError(err instanceof Error ? err.message : 'Не удалось загрузить задания.');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
     }
   }, [
     selectedNumbers,
     selectedTheme,
     answerType,
     debouncedSearch,
-    clientFilterIds,
     sortMode,
     shuffleSeed,
     page,
     needsClientPostSort,
     statusFilter,
-    progress.tasks,
   ]);
 
   useEffect(() => {
@@ -287,11 +282,28 @@ export function BankExplorer({
 
       {/* Строка сводки результатов */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-        <span>
-          Найдено заданий:{' '}
-          <strong style={{ color: 'var(--text-primary)' }}>{total.toLocaleString('ru-RU')}</strong>
-          {totalPages > 1 && ` • Страница ${page} из ${totalPages}`}
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span>
+            Найдено заданий:{' '}
+            <strong style={{ color: 'var(--text-primary)' }}>{total.toLocaleString('ru-RU')}</strong>
+            {totalPages > 1 && ` • Страница ${page} из ${totalPages}`}
+          </span>
+          {isProgressDependent && !loading && loadedFilterStamp !== progressFilterStamp && (
+            <button
+              type="button"
+              onClick={() => void loadTasks()}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--accent-border)',
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <RefreshCw className="h-3 w-3" />
+              <span>Обновить список</span>
+            </button>
+          )}
+        </div>
         {viewMode === 'focus' && tasks.length > 0 && (
           <span className="hidden md:inline" style={{ color: 'var(--text-muted)' }}>
             Подсказка: клавиши ← и → переключают задания, Enter отправляет ответ

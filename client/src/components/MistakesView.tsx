@@ -1,8 +1,9 @@
-import { useState, useEffect, useMemo } from 'react';
-import { CheckCircle2, Play, Loader2, ArrowLeft } from 'lucide-react';
-import { isWrongStatus } from '@shared/progressMerge.js';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { CheckCircle2, Play, Loader2, ArrowLeft, RefreshCw } from 'lucide-react';
+import { isCorrectStatus } from '@shared/progressMerge.js';
 import type { AttemptSource, FipiTask, UserProgressStore } from '../types';
 import { fetchTasks } from '../lib/api';
+import { getActiveMistakeIds } from '../lib/taskListStability';
 import { TaskCard } from './TaskCard';
 
 interface MistakesViewProps {
@@ -33,49 +34,56 @@ export function MistakesView({
   onSelfCheck,
   onGoToBank,
 }: MistakesViewProps) {
-  const mistakeIds = useMemo(
-    () =>
-      Object.values(progress.tasks)
-        .filter((t) => isWrongStatus(t.status))
-        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-        .map((t) => t.fipiId),
-    [progress.tasks]
-  );
+  const mistakeIds = useMemo(() => getActiveMistakeIds(progress), [progress]);
 
   const [tasks, setTasks] = useState<FipiTask[]>([]);
   const [loading, setLoading] = useState(false);
   const [drillMode, setDrillMode] = useState(false);
   const [drillIdx, setDrillIdx] = useState(0);
 
-  const mistakeKey = mistakeIds.join(',');
+  // Держим прогресс в ref, чтобы проверка ответа в «Работе над ошибками»
+  // не вызывала повторную загрузку, не размонтировала карточки и не сбрасывала скролл.
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  const requestSeqRef = useRef(0);
 
-  useEffect(() => {
-    const ids = mistakeKey ? mistakeKey.split(',') : [];
+  const loadMistakeTasks = useCallback(async () => {
+    const seq = ++requestSeqRef.current;
+    const ids = getActiveMistakeIds(progressRef.current);
     if (ids.length === 0) {
+      if (seq !== requestSeqRef.current) return;
       setTasks([]);
       setDrillMode(false);
+      setDrillIdx(0);
+      setLoading(false);
       return;
     }
-    let cancelled = false;
+
     setLoading(true);
-    fetchTasks({ ids, limit: 100, sort: 'ege_asc' })
-      .then((res) => {
-        if (!cancelled) {
-          setTasks(res.items);
-          setDrillIdx(0);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [mistakeKey]);
+    try {
+      const res = await fetchTasks({ ids, limit: 100, sort: 'ege_asc' });
+      if (seq !== requestSeqRef.current) return;
+      setTasks(res.items);
+      setDrillIdx(0);
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadMistakeTasks();
+  }, [loadMistakeTasks]);
 
   const favSet = useMemo(() => new Set(progress.favorites), [progress.favorites]);
 
-  if (mistakeIds.length === 0) {
+  const resolvedInListCount = useMemo(
+    () => tasks.filter((t) => isCorrectStatus(progress.tasks[t.fipiId]?.status)).length,
+    [tasks, progress.tasks]
+  );
+
+  if (!loading && tasks.length === 0 && mistakeIds.length === 0) {
     return (
       <div
         className="flex flex-col items-center justify-center rounded-xl border px-6 py-16 text-center"
@@ -123,38 +131,65 @@ export function MistakesView({
         <div>
           <h2 className="font-serif-editorial text-lg font-bold">Работа над ошибками</h2>
           <p className="mt-0.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
-            Заданий на отработке: <strong>{mistakeIds.length}</strong>. Как только вы решите задание
-            верно, оно автоматически исчезнет из этого списка.
+            {mistakeIds.length > 0 ? (
+              <>
+                Осталось отработать: <strong>{mistakeIds.length}</strong>. Решённые задания остаются на
+                месте, пока вы не нажмёте «Обновить список» или не перейдёте в другой раздел.
+              </>
+            ) : (
+              <>
+                Все задания из текущего списка отработаны верно! Нажмите «Обновить список», чтобы
+                очистить решённые карточки.
+              </>
+            )}
           </p>
         </div>
 
-        {drillMode ? (
-          <button
-            type="button"
-            onClick={() => setDrillMode(false)}
-            className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold"
-            style={{
-              borderColor: 'var(--border-color)',
-              backgroundColor: 'var(--bg-subtle)',
-            }}
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Вернуться к списку ошибок</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setDrillMode(true);
-              setDrillIdx(0);
-            }}
-            className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: 'var(--accent)' }}
-          >
-            <Play className="h-3.5 w-3.5" />
-            <span>Начать тренировку по ошибкам</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {resolvedInListCount > 0 && (
+            <button
+              type="button"
+              onClick={() => void loadMistakeTasks()}
+              className="flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition-opacity hover:opacity-85"
+              style={{
+                borderColor: 'var(--success-border)',
+                backgroundColor: 'var(--success-soft)',
+                color: 'var(--success)',
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Обновить список (−{resolvedInListCount})</span>
+            </button>
+          )}
+
+          {drillMode ? (
+            <button
+              type="button"
+              onClick={() => setDrillMode(false)}
+              className="flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-semibold"
+              style={{
+                borderColor: 'var(--border-color)',
+                backgroundColor: 'var(--bg-subtle)',
+              }}
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Вернуться к списку ошибок</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setDrillMode(true);
+                setDrillIdx(0);
+              }}
+              className="flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+              style={{ backgroundColor: 'var(--accent)' }}
+            >
+              <Play className="h-3.5 w-3.5" />
+              <span>Начать тренировку по ошибкам</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {loading ? (

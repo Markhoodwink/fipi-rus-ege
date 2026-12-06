@@ -174,7 +174,7 @@ export function TaskCard({
 
   const handleSubmit = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (examMode) return;
+    if (examMode || checking) return;
     const trimmed = answerInput.trim();
     if (!trimmed) return;
     setChecking(true);
@@ -201,6 +201,7 @@ export function TaskCard({
   };
 
   const handleRevealCache = async () => {
+    if (revealing) return;
     setRevealing(true);
     try {
       const res = await revealCachedAnswer(task.fipiId);
@@ -616,8 +617,12 @@ export function TaskCard({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="submit"
-                    disabled={checking || !answerInput.trim()}
-                    className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50 sm:flex-initial"
+                    disabled={!answerInput.trim()}
+                    aria-disabled={checking || !answerInput.trim()}
+                    aria-busy={checking}
+                    className={`flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2.5 text-sm font-semibold text-white transition-opacity disabled:cursor-not-allowed disabled:opacity-50 sm:flex-initial ${
+                      checking ? 'cursor-wait opacity-75' : ''
+                    }`}
                     style={{ backgroundColor: 'var(--accent)' }}
                   >
                     {checking ? (
@@ -650,9 +655,12 @@ export function TaskCard({
                   <button
                     type="button"
                     onClick={handleRevealCache}
-                    disabled={revealing}
+                    aria-disabled={revealing}
+                    aria-busy={revealing}
                     title="Показать ответ, если он уже сохранён в базе проверенных решений"
-                    className="flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors hover:opacity-80"
+                    className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors hover:opacity-80 ${
+                      revealing ? 'cursor-wait opacity-65' : ''
+                    }`}
                     style={{
                       borderColor: 'var(--border-color)',
                       backgroundColor: 'var(--bg-subtle)',
@@ -670,7 +678,7 @@ export function TaskCard({
             {/* Результат проверки */}
             {effectiveResult && (
               <div
-                className="flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm"
+                className="no-scroll-anchor flex items-start gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm"
                 style={{
                   borderColor:
                     effectiveResult.correct === true
@@ -708,7 +716,7 @@ export function TaskCard({
             {/* Показ ответа из кэша */}
             {(revealedAnswer || revealMessage) && (
               <div
-                className="rounded-lg border px-3.5 py-2.5 text-xs"
+                className="no-scroll-anchor rounded-lg border px-3.5 py-2.5 text-xs"
                 style={{
                   borderColor: 'var(--border-color)',
                   backgroundColor: 'var(--bg-subtle)',
