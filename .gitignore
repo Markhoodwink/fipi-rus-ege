@@ -12,3 +12,4 @@ data/verified-answers.json
 *.zip
 .DS_Store
 Thumbs.db
+tmp_*.json
