@@ -165,6 +165,7 @@ export function selectSmartSessionTasks<TTask = unknown>(
     count?: number;
     egeNumbers?: number[];
     theme?: string;
+    format22?: 'all' | 'new_2027' | 'legacy_text';
     now?: Date | string;
     seed?: number;
     targetScore?: number;

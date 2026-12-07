@@ -708,6 +708,12 @@ export function selectSmartSessionTasks(allTasks, rawProgress, options = {}) {
     ? options.egeNumbers.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= 27)
     : [];
   const requestedTheme = typeof options.theme === 'string' ? options.theme.trim().toLowerCase() : '';
+  const format22 =
+    options.format22 === 'all' ||
+    options.format22 === 'legacy_text' ||
+    options.format22 === 'new_2027'
+      ? options.format22
+      : 'new_2027';
 
   let eligibleTasks = (allTasks || []).filter((t) => {
     if (!t || !t.fipiId) return false;
@@ -726,6 +732,18 @@ export function selectSmartSessionTasks(allTasks, rawProgress, options = {}) {
   if (eligibleTasks.length === 0 && (requestedNumbers.length > 0 || requestedTheme)) {
     // Откат на полный пул с автопроверкой, если по узкому фильтру пусто
     eligibleTasks = (allTasks || []).filter((t) => t && t.answerType !== 'extended');
+  }
+
+  // Для №22 по умолчанию предпочитаем актуальный формат ЕГЭ ('new_2027'), если такие задания есть в пуле
+  if (format22 !== 'all') {
+    const hasPreferred22 = eligibleTasks.some(
+      (t) => t.egeNumber === 22 && t.taskFormat === format22
+    );
+    if (hasPreferred22) {
+      eligibleTasks = eligibleTasks.filter(
+        (t) => t.egeNumber !== 22 || t.taskFormat === format22
+      );
+    }
   }
 
   // Задания, уже верно решённые сегодня — избегаем их, пока есть другие

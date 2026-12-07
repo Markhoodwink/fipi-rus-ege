@@ -102,6 +102,7 @@ export function createProfileRouter({ profileStore, taskStore }) {
       count: body.count,
       egeNumbers: Array.isArray(body.egeNumbers) ? body.egeNumbers : undefined,
       theme: typeof body.theme === 'string' ? body.theme : undefined,
+      format22: typeof body.format22 === 'string' ? body.format22 : undefined,
       seed: body.seed,
       targetScore: user?.targetScore ?? body.targetScore,
       dailyGoal: user?.dailyGoal ?? body.dailyGoal,

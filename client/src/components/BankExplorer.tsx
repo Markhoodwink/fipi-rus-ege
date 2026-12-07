@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Inbox, RefreshCw, Zap } from 'lucide-react';
 import type {
   AttemptSource,
+  Ege22FormatFilter,
   EgeMasteryItem,
   FipiTask,
   MetaResponse,
@@ -42,9 +43,24 @@ interface BankExplorerProps {
     passed: boolean,
     meta?: { source?: AttemptSource }
   ) => void;
-  onStartQuickDrill?: (egeNumber: number, count: number) => void;
+  onStartQuickDrill?: (egeNumber: number, count: number, format22?: Ege22FormatFilter) => void;
   onStartBlitz?: (mode: 'orthoepy' | 'paronyms') => void;
   onOpenDictionaries?: (tab: 'orthoepy' | 'paronyms') => void;
+}
+
+const FORMAT22_STORAGE_KEY = 'fipi_rus_ege_format22';
+
+function loadStoredFormat22(): Ege22FormatFilter {
+  if (typeof window === 'undefined') return 'new_2027';
+  try {
+    const raw = window.localStorage.getItem(FORMAT22_STORAGE_KEY);
+    if (raw === 'new_2027' || raw === 'legacy_text' || raw === 'all') {
+      return raw;
+    }
+  } catch {
+    // Игнорируем недоступность localStorage
+  }
+  return 'new_2027';
 }
 
 export function BankExplorer({
@@ -63,6 +79,7 @@ export function BankExplorer({
   onOpenDictionaries,
 }: BankExplorerProps) {
   const [selectedNumbers, setSelectedNumbers] = useState<number[]>(initialEgeNumbers || []);
+  const [format22, setFormat22] = useState<Ege22FormatFilter>(() => loadStoredFormat22());
   const [selectedTheme, setSelectedTheme] = useState(initialTheme || '');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [answerType, setAnswerType] = useState('all');
@@ -128,6 +145,18 @@ export function BankExplorer({
     sortMode === 'unsolved_first' ||
     sortMode === 'mistakes_first';
 
+  const isEge22Selected = selectedNumbers.includes(22);
+
+  const handleFormat22Change = (next: Ege22FormatFilter) => {
+    setFormat22(next);
+    setPage(1);
+    try {
+      window.localStorage.setItem(FORMAT22_STORAGE_KEY, next);
+    } catch {
+      // Игнорируем ошибку записи в localStorage
+    }
+  };
+
   const loadTasks = useCallback(async () => {
     const seq = ++requestSeqRef.current;
     const snapshot = progressRef.current;
@@ -153,6 +182,7 @@ export function BankExplorer({
       const limit = needsClientPostSort ? 100 : 20;
       const res = await fetchTasks({
         egeNumbers: selectedNumbers,
+        format22: isEge22Selected ? format22 : undefined,
         theme: selectedTheme,
         answerType,
         q: debouncedSearch,
@@ -182,6 +212,8 @@ export function BankExplorer({
     }
   }, [
     selectedNumbers,
+    isEge22Selected,
+    format22,
     selectedTheme,
     answerType,
     debouncedSearch,
@@ -256,6 +288,75 @@ export function BankExplorer({
         onToggleNumber={handleToggleNumber}
         onSelectNumbers={handleSelectNumbers}
       />
+
+      {isEge22Selected && (
+        <div
+          className="flex flex-col gap-2 rounded-xl border px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-color)',
+          }}
+          role="region"
+          aria-label="Фильтр формата задания №22"
+        >
+          <span
+            className="shrink-0 text-xs font-semibold"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            Формат задания №22:
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Формат задания №22">
+            {(
+              [
+                {
+                  id: 'new_2027' as const,
+                  label: 'Актуальный ЕГЭ (А–Д, без текста)',
+                  count: meta.ege22FormatCounts?.new_2027 ?? 0,
+                },
+                {
+                  id: 'legacy_text' as const,
+                  label: 'Старый с текстом (А–Г)',
+                  count: meta.ege22FormatCounts?.legacy_text ?? 0,
+                },
+                {
+                  id: 'all' as const,
+                  label: 'Все форматы',
+                  count:
+                    (meta.ege22FormatCounts?.new_2027 ?? 0) +
+                    (meta.ege22FormatCounts?.legacy_text ?? 0),
+                },
+              ]
+            ).map((opt) => {
+              const active = format22 === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => handleFormat22Change(opt.id)}
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors"
+                  style={{
+                    borderColor: active ? 'var(--accent)' : 'var(--border-color)',
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-subtle)',
+                    color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <span>{opt.label}</span>
+                  <span
+                    className="font-mono-id rounded-full px-1.5 py-0.2 text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: active ? 'var(--accent)' : 'var(--bg-surface)',
+                      color: active ? '#FFFFFF' : 'var(--text-muted)',
+                    }}
+                  >
+                    {opt.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       <FilterPanel
         searchQuery={searchInput}
@@ -342,9 +443,9 @@ export function BankExplorer({
         <QuickDrillLauncher
           compact
           masteryByNumber={masteryByNumber}
-          onStartQuickDrill={(num, count) => {
+          onStartQuickDrill={(num, count, fmt22) => {
             setQuickOpen(false);
-            onStartQuickDrill(num, count);
+            onStartQuickDrill(num, count, fmt22);
           }}
           onStartBlitz={(mode) => {
             setQuickOpen(false);

@@ -64,7 +64,12 @@ interface LearningPlanViewProps {
   onSaveDailyGoal: (dailyGoal: number) => Promise<void>;
   onStartBlitz: (mode: 'orthoepy' | 'paronyms') => void;
   onOpenDictionaries: (tab?: 'orthoepy' | 'paronyms') => void;
-  pendingQuickDrill?: { egeNumber: number; count: number; seq: number } | null;
+  pendingQuickDrill?: {
+    egeNumber: number;
+    count: number;
+    format22?: 'all' | 'new_2027' | 'legacy_text';
+    seq: number;
+  } | null;
   onConsumePendingQuickDrill?: () => void;
 }
 
@@ -194,6 +199,7 @@ export function LearningPlanView({
       count?: number;
       egeNumbers?: number[];
       theme?: string;
+      format22?: 'all' | 'new_2027' | 'legacy_text';
     }) => {
       setLoadingSession(true);
       setSessionError(null);
@@ -203,6 +209,7 @@ export function LearningPlanView({
           count: opts.count || 12,
           egeNumbers: opts.egeNumbers,
           theme: opts.theme,
+          format22: opts.format22,
           progress: user ? undefined : progress,
           targetScore: user?.targetScore ?? progress.preferences?.targetScore,
           dailyGoal: user?.dailyGoal ?? progress.preferences?.dailyGoal,
@@ -228,12 +235,13 @@ export function LearningPlanView({
 
   useEffect(() => {
     if (!pendingQuickDrill) return;
-    const { egeNumber, count } = pendingQuickDrill;
+    const { egeNumber, count, format22 } = pendingQuickDrill;
     onConsumePendingQuickDrill?.();
     void startSmartSession({
       mode: 'weak_spots',
       count,
       egeNumbers: [egeNumber],
+      format22,
     });
   }, [pendingQuickDrill, onConsumePendingQuickDrill, startSmartSession]);
 
@@ -1065,11 +1073,12 @@ export function LearningPlanView({
       <QuickDrillLauncher
         masteryByNumber={masteryByNumber}
         loading={loadingSession}
-        onStartQuickDrill={(num, count) =>
+        onStartQuickDrill={(num, count, format22) =>
           void startSmartSession({
             mode: 'weak_spots',
             count,
             egeNumbers: [num],
+            format22,
           })
         }
         onStartBlitz={onStartBlitz}

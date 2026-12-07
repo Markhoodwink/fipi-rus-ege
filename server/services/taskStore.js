@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { EGE_TASKS_META, EGE_PRESET_GROUPS } from '../../shared/egeMeta.js';
 import { normalizeUserAnswer, formatDisplayAnswer } from '../../shared/answerNormalizer.js';
+import { detectEge22Format } from '../../shared/egeClassifier.js';
 
 /**
  * Детерминированный хеш FNV-1a для стабильной перемешки по seed.
@@ -80,13 +81,21 @@ export class TaskStore {
 
     const themeMap = new Map();
     const answerTypeCounts = { short: 0, choice: 0, matching: 0, extended: 0 };
+    const ege22FormatCounts = { new_2027: 0, legacy_text: 0 };
 
     for (const task of this.tasks) {
       const fipiId = String(task.fipiId || task.id).toUpperCase();
+      const taskFormat =
+        task.egeNumber === 22
+          ? task.taskFormat === 'new_2027' || task.taskFormat === 'legacy_text'
+            ? task.taskFormat
+            : detectEge22Format(task)
+          : undefined;
       const normalizedTask = {
         ...task,
         id: fipiId,
         fipiId,
+        ...(taskFormat ? { taskFormat } : {}),
         searchText:
           task.searchText ||
           `${fipiId} ${task.plainTextPreview || ''} ${(task.themes || []).join(' ')}`.toLowerCase(),
@@ -96,6 +105,10 @@ export class TaskStore {
       if (normalizedTask.egeNumber && this.byEgeNumber.has(normalizedTask.egeNumber)) {
         this.byEgeNumber.get(normalizedTask.egeNumber).push(normalizedTask);
         countByEgeNumber[normalizedTask.egeNumber]++;
+      }
+
+      if (normalizedTask.egeNumber === 22 && (taskFormat === 'new_2027' || taskFormat === 'legacy_text')) {
+        ege22FormatCounts[taskFormat]++;
       }
 
       const at = normalizedTask.answerType || 'short';
@@ -118,6 +131,7 @@ export class TaskStore {
       totalTasks: this.tasks.length,
       unclassifiedCount: this.tasks.filter((t) => !t.egeNumber).length,
       countByEgeNumber,
+      ege22FormatCounts,
       answerTypeCounts,
       themes,
     };
@@ -394,6 +408,7 @@ export class TaskStore {
       verifiedAnswersCount,
       explanationsCount,
       answerTypeCounts: this.meta.answerTypeCounts,
+      ege22FormatCounts: this.meta.ege22FormatCounts || { new_2027: 0, legacy_text: 0 },
       egeDirectory,
       presetGroups: EGE_PRESET_GROUPS,
       themes: this.meta.themes,
@@ -427,6 +442,14 @@ export class TaskStore {
       if (nums.length > 0) {
         const numSet = new Set(nums);
         list = list.filter((t) => numSet.has(t.egeNumber));
+      }
+    }
+
+    // Фильтр формата задания №22 (new_2027 | legacy_text | all) — влияет только на №22
+    if (params.format22 && params.format22 !== 'all') {
+      const fmt22 = String(params.format22).trim();
+      if (fmt22 === 'new_2027' || fmt22 === 'legacy_text') {
+        list = list.filter((t) => t.egeNumber !== 22 || t.taskFormat === fmt22);
       }
     }
 
@@ -515,6 +538,12 @@ export class TaskStore {
       )
     );
     const seed = Number(options.seed) || Math.floor(Math.random() * 1e9);
+    const format22 =
+      options.format22 === 'all' ||
+      options.format22 === 'legacy_text' ||
+      options.format22 === 'new_2027'
+        ? options.format22
+        : 'new_2027';
 
     const pickOne = (candidates, salt) => {
       if (!candidates.length) return null;
@@ -524,6 +553,25 @@ export class TaskStore {
         (a, b) => seededHash(a.fipiId, seed + salt) - seededHash(b.fipiId, seed + salt)
       );
       return ordered[0];
+    };
+
+    const pickEge22 = (candidates, salt) => {
+      if (!candidates.length) return null;
+      if (format22 === 'all') return pickOne(candidates, salt);
+      const preferred = candidates.filter((t) => t.taskFormat === format22);
+      if (preferred.length === 0) return pickOne(candidates, salt);
+      const freshPreferred = preferred.filter((t) => !excludeSet.has(t.fipiId));
+      if (freshPreferred.length > 0) {
+        return pickOne(freshPreferred, salt);
+      }
+      // Откат к остальным заданиям №22 только если пул выбранного формата полностью исчерпан excludeIds
+      const freshOther = candidates.filter(
+        (t) => t.taskFormat !== format22 && !excludeSet.has(t.fipiId)
+      );
+      if (freshOther.length > 0) {
+        return pickOne(freshOther, salt);
+      }
+      return pickOne(preferred, salt);
     };
 
     if (mode === 'full') {
@@ -562,7 +610,8 @@ export class TaskStore {
       for (let num = 1; num <= 27; num++) {
         let task = pickedByNum.get(num) || null;
         if (!task) {
-          task = pickOne(this.byEgeNumber.get(num) || [], num * 17);
+          const candidates = this.byEgeNumber.get(num) || [];
+          task = num === 22 ? pickEge22(candidates, num * 17) : pickOne(candidates, num * 17);
         }
         if (task) {
           selected.push(this.toPublicTask(task));
@@ -596,15 +645,30 @@ export class TaskStore {
       pool = [...this.tasks];
     }
 
-    // Предпочитаем нерешённые задания, затем добираем из остальных
-    const fresh = pool
+    // Предпочитаем актуальный формат №22 (если не запрошен format22='all') и нерешённые задания
+    const isPreferred = (t) => format22 === 'all' || t.egeNumber !== 22 || t.taskFormat === format22;
+    const preferredPool = pool.filter(isPreferred);
+    const fallback22Pool = pool.filter((t) => !isPreferred(t));
+
+    const freshPreferred = preferredPool
       .filter((t) => !excludeSet.has(t.fipiId))
       .sort((a, b) => seededHash(a.fipiId, seed) - seededHash(b.fipiId, seed));
-    const seen = pool
+    const freshFallback22 = fallback22Pool
+      .filter((t) => !excludeSet.has(t.fipiId))
+      .sort((a, b) => seededHash(a.fipiId, seed + 47) - seededHash(b.fipiId, seed + 47));
+    const seenPreferred = preferredPool
       .filter((t) => excludeSet.has(t.fipiId))
       .sort((a, b) => seededHash(a.fipiId, seed + 99) - seededHash(b.fipiId, seed + 99));
+    const seenFallback22 = fallback22Pool
+      .filter((t) => excludeSet.has(t.fipiId))
+      .sort((a, b) => seededHash(a.fipiId, seed + 131) - seededHash(b.fipiId, seed + 131));
 
-    const combined = [...fresh, ...seen].slice(0, targetCount);
+    const combined = [
+      ...freshPreferred,
+      ...freshFallback22,
+      ...seenPreferred,
+      ...seenFallback22,
+    ].slice(0, targetCount);
 
     return {
       mode: 'custom',

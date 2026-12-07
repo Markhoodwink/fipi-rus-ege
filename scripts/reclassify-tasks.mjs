@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { classifyEgeTask } from '../shared/egeClassifier.js';
+import { classifyEgeTask, detectEge22Format } from '../shared/egeClassifier.js';
 import { EGE_META_BY_NUMBER } from '../shared/egeMeta.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -38,13 +38,15 @@ export function buildPlainTextForClassifier(task) {
 export function reclassifyTasksDataset(dataset) {
   const migrations = new Map();
   const countByEgeNumber = {};
+  const ege22FormatCounts = { new_2027: 0, legacy_text: 0 };
   let unclassifiedCount = 0;
   let totalChanged = 0;
 
   for (const task of dataset.tasks || []) {
     const oldEge = task.egeNumber ?? null;
+    const plainText = buildPlainTextForClassifier(task);
     const classified = classifyEgeTask({
-      plainText: buildPlainTextForClassifier(task),
+      plainText,
       kesCodes: task.kesCodes || [],
       themes: task.themes || [],
       answerType: task.answerType || 'short',
@@ -72,6 +74,20 @@ export function reclassifyTasksDataset(dataset) {
       task.egeTitle = newTitle;
     }
 
+    if (newEge === 22) {
+      const fmt = detectEge22Format({
+        ...task,
+        egeNumber: 22,
+        plainText,
+      });
+      task.taskFormat = fmt;
+      if (fmt === 'new_2027' || fmt === 'legacy_text') {
+        ege22FormatCounts[fmt] += 1;
+      }
+    } else if ('taskFormat' in task) {
+      delete task.taskFormat;
+    }
+
     if (newEge == null) {
       unclassifiedCount += 1;
     } else {
@@ -92,9 +108,16 @@ export function reclassifyTasksDataset(dataset) {
     totalTasks: (dataset.tasks || []).length,
     unclassifiedCount,
     countByEgeNumber: orderedCounts,
+    ege22FormatCounts,
   };
 
-  return { totalChanged, unclassifiedCount, migrations, countByEgeNumber: orderedCounts };
+  return {
+    totalChanged,
+    unclassifiedCount,
+    migrations,
+    countByEgeNumber: orderedCounts,
+    ege22FormatCounts,
+  };
 }
 
 function main() {
@@ -102,12 +125,15 @@ function main() {
   const raw = fs.readFileSync(TASKS_PATH, 'utf8');
   const dataset = JSON.parse(raw);
 
-  const { totalChanged, unclassifiedCount, migrations, countByEgeNumber } =
+  const { totalChanged, unclassifiedCount, migrations, countByEgeNumber, ege22FormatCounts } =
     reclassifyTasksDataset(dataset);
 
   console.log(`Всего заданий в банке: ${dataset.tasks.length}`);
   console.log(`Нераспознанных заданий: ${unclassifiedCount}`);
   console.log(`Переклассифицировано заданий: ${totalChanged}`);
+  console.log(
+    `Форматы задания №22: new_2027=${ege22FormatCounts.new_2027}, legacy_text=${ege22FormatCounts.legacy_text}`
+  );
 
   if (migrations.size > 0) {
     console.log('\nТаблица переносов (oldEge -> newEge):');

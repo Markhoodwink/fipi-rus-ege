@@ -87,6 +87,7 @@ export function App() {
   const [pendingQuickDrill, setPendingQuickDrill] = useState<{
     egeNumber: number;
     count: number;
+    format22?: 'all' | 'new_2027' | 'legacy_text';
     seq: number;
   } | null>(null);
 
@@ -607,13 +608,16 @@ export function App() {
     setDictionariesOpen(true);
   }, []);
 
-  const handleStartQuickDrill = useCallback((egeNumber: number, count: number) => {
-    setPendingQuickDrill({ egeNumber, count, seq: Date.now() });
-    setActiveTab('plan');
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'auto' });
-    }
-  }, []);
+  const handleStartQuickDrill = useCallback(
+    (egeNumber: number, count: number, format22?: 'all' | 'new_2027' | 'legacy_text') => {
+      setPendingQuickDrill({ egeNumber, count, format22, seq: Date.now() });
+      setActiveTab('plan');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    []
+  );
 
   const handleConsumePendingQuickDrill = useCallback(() => {
     setPendingQuickDrill(null);

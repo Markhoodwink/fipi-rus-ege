@@ -235,7 +235,11 @@
         "name": "3.8.9 Знаки препинания при передаче чужой речи",
         "count": 45
       }
-    ]
+    ],
+    "ege22FormatCounts": {
+      "new_2027": 13,
+      "legacy_text": 58
+    }
   },
   "tasks": [
     {
@@ -54481,7 +54485,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1381
+      "bankOrder": 1381,
+      "taskFormat": "new_2027"
     },
     {
       "id": "AF66FB",
@@ -54644,7 +54649,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1384
+      "bankOrder": 1384,
+      "taskFormat": "new_2027"
     },
     {
       "id": "139F0C",
@@ -54879,7 +54885,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1389
+      "bankOrder": 1389,
+      "taskFormat": "new_2027"
     },
     {
       "id": "915E7D",
@@ -55186,7 +55193,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1396
+      "bankOrder": 1396,
+      "taskFormat": "new_2027"
     },
     {
       "id": "04262D",
@@ -55349,7 +55357,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1399
+      "bankOrder": 1399,
+      "taskFormat": "new_2027"
     },
     {
       "id": "2E29D4",
@@ -55454,7 +55463,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1400
+      "bankOrder": 1400,
+      "taskFormat": "new_2027"
     },
     {
       "id": "5936D8",
@@ -55559,7 +55569,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1401
+      "bankOrder": 1401,
+      "taskFormat": "new_2027"
     },
     {
       "id": "7442A9",
@@ -55664,7 +55675,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1402
+      "bankOrder": 1402,
+      "taskFormat": "new_2027"
     },
     {
       "id": "77D7CE",
@@ -55769,7 +55781,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1403
+      "bankOrder": 1403,
+      "taskFormat": "new_2027"
     },
     {
       "id": "2F4DC7",
@@ -55961,7 +55974,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1407
+      "bankOrder": 1407,
+      "taskFormat": "new_2027"
     },
     {
       "id": "19F797",
@@ -56152,7 +56166,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1410
+      "bankOrder": 1410,
+      "taskFormat": "new_2027"
     },
     {
       "id": "A91599",
@@ -56542,7 +56557,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1420
+      "bankOrder": 1420,
+      "taskFormat": "new_2027"
     },
     {
       "id": "28B68C",
@@ -56647,7 +56663,8 @@
         "mode": "matching",
         "slotCount": 5
       },
-      "bankOrder": 1421
+      "bankOrder": 1421,
+      "taskFormat": "new_2027"
     },
     {
       "id": "660845",
@@ -58718,7 +58735,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1446
+      "bankOrder": 1446,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "B4B5B8",
@@ -59844,7 +59862,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1470
+      "bankOrder": 1470,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "1A9B45",
@@ -60269,7 +60288,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1479
+      "bankOrder": 1479,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "8A5F7D",
@@ -60616,7 +60636,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1486
+      "bankOrder": 1486,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "B8A7DD",
@@ -61750,7 +61771,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1512
+      "bankOrder": 1512,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "110278",
@@ -62046,7 +62068,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1518
+      "bankOrder": 1518,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "C3B8BB",
@@ -62745,7 +62768,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1533
+      "bankOrder": 1533,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "04C198",
@@ -63045,7 +63069,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1539
+      "bankOrder": 1539,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "4EC2C2",
@@ -63530,7 +63555,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1550
+      "bankOrder": 1550,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E7CECA",
@@ -64243,7 +64269,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1565
+      "bankOrder": 1565,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "43094E",
@@ -64543,7 +64570,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1571
+      "bankOrder": 1571,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "9A5871",
@@ -64968,7 +64996,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1580
+      "bankOrder": 1580,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "09040F",
@@ -65317,7 +65346,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1587
+      "bankOrder": 1587,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "453808",
@@ -65879,7 +65909,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1599
+      "bankOrder": 1599,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "8C3C02",
@@ -66179,7 +66210,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1605
+      "bankOrder": 1605,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "BAFD8B",
@@ -66886,7 +66918,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1620
+      "bankOrder": 1620,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "7E114C",
@@ -67182,7 +67215,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1626
+      "bankOrder": 1626,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "908097",
@@ -68020,7 +68054,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1644
+      "bankOrder": 1644,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "D722E1",
@@ -68316,7 +68351,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1650
+      "bankOrder": 1650,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "897FC6",
@@ -68624,7 +68660,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1656
+      "bankOrder": 1656,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "518886",
@@ -69323,7 +69360,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1671
+      "bankOrder": 1671,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "3CC9EE",
@@ -69623,7 +69661,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1677
+      "bankOrder": 1677,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "5714EE",
@@ -70058,7 +70097,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1686
+      "bankOrder": 1686,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "CFAE63",
@@ -70354,7 +70394,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1692
+      "bankOrder": 1692,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "56FB46",
@@ -70650,7 +70691,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1698
+      "bankOrder": 1698,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "40E03C",
@@ -71669,7 +71711,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1721
+      "bankOrder": 1721,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "3C9F2B",
@@ -72098,7 +72141,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1730
+      "bankOrder": 1730,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "3A712F",
@@ -72398,7 +72442,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1736
+      "bankOrder": 1736,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "28F10C",
@@ -72825,7 +72870,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1745
+      "bankOrder": 1745,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "EB77EB",
@@ -73339,7 +73385,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1757
+      "bankOrder": 1757,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "FE1A7A",
@@ -73635,7 +73682,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1763
+      "bankOrder": 1763,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E74522",
@@ -74223,7 +74271,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1775
+      "bankOrder": 1775,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "971E94",
@@ -74521,7 +74570,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1781
+      "bankOrder": 1781,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "A11420",
@@ -74821,7 +74871,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1787
+      "bankOrder": 1787,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "8773C2",
@@ -75671,7 +75722,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1805
+      "bankOrder": 1805,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "7B4DF3",
@@ -76096,7 +76148,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1814
+      "bankOrder": 1814,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "5084FF",
@@ -76708,7 +76761,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1828
+      "bankOrder": 1828,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "4890B8",
@@ -77337,7 +77391,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1841
+      "bankOrder": 1841,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "870E48",
@@ -77896,7 +77951,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1852
+      "bankOrder": 1852,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "D4C978",
@@ -78298,7 +78354,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1860
+      "bankOrder": 1860,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "94123E",
@@ -78594,7 +78651,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1866
+      "bankOrder": 1866,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "070040",
@@ -79025,7 +79083,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1875
+      "bankOrder": 1875,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "EEDBC8",
@@ -79460,7 +79519,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1884
+      "bankOrder": 1884,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E04345",
@@ -79947,7 +80007,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1895
+      "bankOrder": 1895,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "266FB2",
@@ -80439,7 +80500,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1905
+      "bankOrder": 1905,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "358479",
@@ -80737,7 +80799,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1911
+      "bankOrder": 1911,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "16C4B6",
@@ -81164,7 +81227,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1920
+      "bankOrder": 1920,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E62562",
@@ -81460,7 +81524,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1926
+      "bankOrder": 1926,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E4E786",
@@ -81897,7 +81962,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1935
+      "bankOrder": 1935,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "ED3606",
@@ -82191,7 +82257,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1941
+      "bankOrder": 1941,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "2EF6EA",
@@ -82487,7 +82554,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1947
+      "bankOrder": 1947,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "72B5A1",
@@ -83817,7 +83885,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1977
+      "bankOrder": 1977,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "CDE0B6",
@@ -84117,7 +84186,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1983
+      "bankOrder": 1983,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "2D3901",
@@ -84540,7 +84610,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 1992
+      "bankOrder": 1992,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "E17BD8",
@@ -85046,7 +85117,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 2002
+      "bankOrder": 2002,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "ACD500",
@@ -85946,7 +86018,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 2022
+      "bankOrder": 2022,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "079BEA",
@@ -87178,7 +87251,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 2050
+      "bankOrder": 2050,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "C8B759",
@@ -88337,7 +88411,8 @@
         "mode": "matching",
         "slotCount": 4
       },
-      "bankOrder": 2075
+      "bankOrder": 2075,
+      "taskFormat": "legacy_text"
     },
     {
       "id": "27EEE2",

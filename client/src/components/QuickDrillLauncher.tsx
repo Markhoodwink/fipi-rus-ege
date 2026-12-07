@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { BookOpen, Loader2 } from 'lucide-react';
 import type { EgeMasteryItem, StatusTier } from '@shared/adaptiveEngine.js';
 import { EGE_META_BY_NUMBER } from '@shared/egeMeta.js';
+import type { Ege22FormatFilter } from '../types';
 
 export interface QuickDrillLauncherProps {
   masteryByNumber?: EgeMasteryItem[];
   loading?: boolean;
   compact?: boolean;
-  onStartQuickDrill: (egeNumber: number, count: number) => void;
+  onStartQuickDrill: (egeNumber: number, count: number, format22?: Ege22FormatFilter) => void;
   onStartBlitz: (mode: 'orthoepy' | 'paronyms') => void;
   onOpenDictionaries?: (tab: 'orthoepy' | 'paronyms') => void;
 }
@@ -38,6 +39,7 @@ export function QuickDrillLauncher({
   onOpenDictionaries,
 }: QuickDrillLauncherProps) {
   const [selectedCount, setSelectedCount] = useState<number>(10);
+  const [ege22NewOnly, setEge22NewOnly] = useState<boolean>(true);
 
   const masteryMap = useMemo(() => {
     const map = new Map<number, EgeMasteryItem>();
@@ -142,8 +144,20 @@ export function QuickDrillLauncher({
               key={num}
               type="button"
               disabled={loading}
-              onClick={() => onStartQuickDrill(num, selectedCount)}
-              title={shortTitle}
+              onClick={() =>
+                onStartQuickDrill(
+                  num,
+                  selectedCount,
+                  num === 22 ? (ege22NewOnly ? 'new_2027' : 'all') : undefined
+                )
+              }
+              title={
+                num === 22
+                  ? `${shortTitle} • ${
+                      ege22NewOnly ? 'Актуальный формат ЕГЭ (без текста)' : 'Все форматы ФИПИ'
+                    }`
+                  : shortTitle
+              }
               aria-label={`№${num} — ${shortTitle}${statusHint ? ` (${statusHint})` : ''}, ${selectedCount} заданий`}
               className="group relative flex min-h-10 items-center justify-center gap-1.5 rounded-lg border px-1.5 py-1 text-xs font-semibold transition-colors hover:border-[var(--accent-border)] hover:bg-[var(--accent-soft)] disabled:cursor-wait disabled:opacity-60"
               style={{
@@ -204,21 +218,40 @@ export function QuickDrillLauncher({
           </button>
         </div>
 
-        {onOpenDictionaries && (
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => onOpenDictionaries('orthoepy')}
-            className="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+            onClick={() => setEge22NewOnly((v) => !v)}
+            aria-pressed={ege22NewOnly}
+            title="Для быстрой тренировки по №22 по умолчанию подбираются задания актуального формата ЕГЭ (А–Д, без текста)"
+            className="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-color)',
-              color: 'var(--text-secondary)',
+              backgroundColor: ege22NewOnly ? 'var(--success-soft)' : 'var(--bg-subtle)',
+              borderColor: ege22NewOnly ? 'var(--success-border)' : 'var(--border-color)',
+              color: ege22NewOnly ? 'var(--success)' : 'var(--text-secondary)',
             }}
           >
-            <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Словники ФИПИ</span>
+            <span>
+              №22: {ege22NewOnly ? 'Актуальный формат ЕГЭ (без текста)' : 'Все форматы'}
+            </span>
           </button>
-        )}
+
+          {onOpenDictionaries && (
+            <button
+              type="button"
+              onClick={() => onOpenDictionaries('orthoepy')}
+              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors hover:bg-[var(--bg-hover)]"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-color)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Словники ФИПИ</span>
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );

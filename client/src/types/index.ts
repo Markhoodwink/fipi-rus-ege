@@ -29,6 +29,14 @@ export type {
 
 export type AnswerType = 'short' | 'choice' | 'matching' | 'extended';
 
+export type Ege22TaskFormat = 'new_2027' | 'legacy_text';
+export type Ege22FormatFilter = 'all' | Ege22TaskFormat;
+
+export interface Ege22FormatCounts {
+  new_2027: number;
+  legacy_text: number;
+}
+
 export interface TaskOption {
   number: number;
   html: string;
@@ -44,6 +52,7 @@ export interface FipiTask {
   fipiId: string;
   egeNumber: number | null;
   egeTitle: string | null;
+  taskFormat?: Ege22TaskFormat | null;
   kesCodes: string[];
   themes: string[];
   rawAnswerType: string;
@@ -95,6 +104,7 @@ export interface MetaResponse {
   verifiedAnswersCount?: number;
   explanationsCount?: number;
   answerTypeCounts: Record<string, number>;
+  ege22FormatCounts?: Ege22FormatCounts;
   egeDirectory: EgeDirectoryItem[];
   presetGroups: PresetGroup[];
   themes: ThemeSummary[];

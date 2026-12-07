@@ -2,6 +2,7 @@ import { normalizeUserAnswer } from '@shared/answerNormalizer.js';
 import { selectSmartSessionTasks } from '@shared/adaptiveEngine.js';
 import type {
   CheckAnswerResponse,
+  Ege22FormatFilter,
   FipiTask,
   MetaResponse,
   RevealCacheResponse,
@@ -17,7 +18,7 @@ const DB_VERSION = 1;
 const BUNDLE_STORE = 'bundle';
 const ATTEMPT_QUEUE_STORE = 'attemptQueue';
 const BUNDLE_KEY = 'current';
-const OFFLINE_CACHE_NAME = 'fipi-rus-ege-v1.5.1';
+const OFFLINE_CACHE_NAME = 'fipi-rus-ege-v1.6.0';
 
 export interface OfflineBankStatus {
   available: boolean;
@@ -330,7 +331,7 @@ export async function downloadOfflineBank(
   });
 
   const record: StoredOfflineBundle = {
-    version: String(payload.version || '1.5.1'),
+    version: String(payload.version || '1.6.0'),
     generatedAt: payload.generatedAt || new Date().toISOString(),
     downloadedAt: new Date().toISOString(),
     totalTasks: payload.totalTasks ?? tasks.length,
@@ -391,6 +392,7 @@ export async function getOfflineMeta(): Promise<MetaResponse | null> {
 
 export async function queryOfflineTasks(query: {
   egeNumbers?: number[];
+  format22?: Ege22FormatFilter;
   theme?: string;
   answerType?: string;
   q?: string;
@@ -418,6 +420,11 @@ export async function queryOfflineTasks(query: {
       const numSet = new Set(nums);
       list = list.filter((t) => t.egeNumber !== null && numSet.has(t.egeNumber));
     }
+  }
+
+  if (query.format22 && query.format22 !== 'all') {
+    const fmt22 = query.format22;
+    list = list.filter((t) => t.egeNumber !== 22 || t.taskFormat === fmt22);
   }
 
   if (query.theme && query.theme.trim()) {
@@ -642,6 +649,7 @@ export async function generateOfflineVariant(options: {
   count?: number;
   excludeIds?: string[];
   seed?: number;
+  format22?: Ege22FormatFilter;
 }): Promise<VariantResponse | null> {
   const record = await readBundle();
   if (!record) return null;
@@ -653,6 +661,12 @@ export async function generateOfflineVariant(options: {
     )
   );
   const seed = Number(options.seed) || Math.floor(Math.random() * 1e9);
+  const format22: Ege22FormatFilter =
+    options.format22 === 'all' ||
+    options.format22 === 'legacy_text' ||
+    options.format22 === 'new_2027'
+      ? options.format22
+      : 'new_2027';
 
   const byEgeNumber = new Map<number, FipiTask[]>();
   for (let i = 1; i <= 27; i++) {
@@ -672,6 +686,24 @@ export async function generateOfflineVariant(options: {
       (a, b) => seededHash(a.fipiId, seed + salt) - seededHash(b.fipiId, seed + salt)
     );
     return ordered[0] ?? null;
+  };
+
+  const pickEge22 = (candidates: FipiTask[], salt: number): FipiTask | null => {
+    if (candidates.length === 0) return null;
+    if (format22 === 'all') return pickOne(candidates, salt);
+    const preferred = candidates.filter((t) => t.taskFormat === format22);
+    if (preferred.length === 0) return pickOne(candidates, salt);
+    const freshPreferred = preferred.filter((t) => !excludeSet.has(t.fipiId.toUpperCase()));
+    if (freshPreferred.length > 0) {
+      return pickOne(freshPreferred, salt);
+    }
+    const freshOther = candidates.filter(
+      (t) => t.taskFormat !== format22 && !excludeSet.has(t.fipiId.toUpperCase())
+    );
+    if (freshOther.length > 0) {
+      return pickOne(freshOther, salt);
+    }
+    return pickOne(preferred, salt);
   };
 
   if (mode === 'full') {
@@ -709,8 +741,10 @@ export async function generateOfflineVariant(options: {
     pickGroupCluster([23, 24, 25, 26, 27], 202);
 
     for (let num = 1; num <= 27; num++) {
+      const candidates = byEgeNumber.get(num) || [];
       const task =
-        pickedByNum.get(num) ?? pickOne(byEgeNumber.get(num) || [], num * 17);
+        pickedByNum.get(num) ??
+        (num === 22 ? pickEge22(candidates, num * 17) : pickOne(candidates, num * 17));
       if (task) {
         selected.push(task);
       } else {
@@ -740,17 +774,31 @@ export async function generateOfflineVariant(options: {
     pool = [...record.tasks];
   }
 
-  const fresh = pool
+  const isPreferred = (t: FipiTask) =>
+    format22 === 'all' || t.egeNumber !== 22 || t.taskFormat === format22;
+  const preferredPool = pool.filter(isPreferred);
+  const fallback22Pool = pool.filter((t) => !isPreferred(t));
+
+  const freshPreferred = preferredPool
     .filter((t) => !excludeSet.has(t.fipiId.toUpperCase()))
     .sort((a, b) => seededHash(a.fipiId, seed) - seededHash(b.fipiId, seed));
-  const seen = pool
+  const freshFallback22 = fallback22Pool
+    .filter((t) => !excludeSet.has(t.fipiId.toUpperCase()))
+    .sort((a, b) => seededHash(a.fipiId, seed + 47) - seededHash(b.fipiId, seed + 47));
+  const seenPreferred = preferredPool
     .filter((t) => excludeSet.has(t.fipiId.toUpperCase()))
     .sort((a, b) => seededHash(a.fipiId, seed + 99) - seededHash(b.fipiId, seed + 99));
+  const seenFallback22 = fallback22Pool
+    .filter((t) => excludeSet.has(t.fipiId.toUpperCase()))
+    .sort((a, b) => seededHash(a.fipiId, seed + 131) - seededHash(b.fipiId, seed + 131));
 
   return {
     mode: 'custom',
     seed,
-    tasks: [...fresh, ...seen].slice(0, targetCount),
+    tasks: [...freshPreferred, ...freshFallback22, ...seenPreferred, ...seenFallback22].slice(
+      0,
+      targetCount
+    ),
     missingNumbers: [],
   };
 }
@@ -760,6 +808,7 @@ export async function generateOfflineQuickDrill(options: {
   egeNumbers?: number[];
   count?: number;
   theme?: string;
+  format22?: Ege22FormatFilter;
   progress?: unknown;
   targetScore?: number;
   dailyGoal?: number;
@@ -772,6 +821,7 @@ export async function generateOfflineQuickDrill(options: {
     count: options.count,
     egeNumbers: options.egeNumbers,
     theme: options.theme,
+    format22: options.format22 ?? 'new_2027',
     targetScore: options.targetScore,
     dailyGoal: options.dailyGoal,
   });

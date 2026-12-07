@@ -82,6 +82,7 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
   router.get('/tasks', (req, res) => {
     const result = taskStore.queryTasks({
       egeNumber: req.query.egeNumber,
+      format22: req.query.format22,
       theme: req.query.theme,
       answerType: req.query.answerType,
       q: req.query.q,
@@ -138,6 +139,7 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
       count: body.count,
       excludeIds: Array.isArray(body.excludeIds) ? body.excludeIds : [],
       seed: body.seed,
+      format22: typeof body.format22 === 'string' ? body.format22 : undefined,
     });
     res.json(variant);
   });

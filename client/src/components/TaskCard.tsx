@@ -408,6 +408,32 @@ export function TaskCard({
               КЭС: {shortTheme}
             </span>
           )}
+          {task.egeNumber === 22 && task.taskFormat === 'new_2027' && (
+            <span
+              title="Актуальный формат ЕГЭ 2025–2027: соответствие А–Д (предложения) и 1–9 (средства выразительности) без исходного текста"
+              className="rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+              style={{
+                borderColor: 'var(--success-border)',
+                backgroundColor: 'var(--success-soft)',
+                color: 'var(--success)',
+              }}
+            >
+              Формат ЕГЭ (без текста)
+            </span>
+          )}
+          {task.egeNumber === 22 && task.taskFormat === 'legacy_text' && (
+            <span
+              title="Старый формат ФИПИ: фрагмент рецензии (А–Г) и «Список терминов» по исходному тексту"
+              className="rounded-full border px-2.5 py-0.5 text-[11px] font-medium"
+              style={{
+                borderColor: 'var(--border-color)',
+                backgroundColor: 'var(--bg-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              Старый формат (с текстом)
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5">

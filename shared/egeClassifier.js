@@ -316,3 +316,52 @@ export function classifyEgeTask(input) {
 
   return result(null, 'low');
 }
+
+/**
+ * Определяет формат задания ЕГЭ №22 (изобразительно-выразительные средства языка):
+ * - 'new_2027' — актуальный самостоятельный формат ЕГЭ 2025–2027 без исходного текста (А–Д -> 1–9 терминов)
+ * - 'legacy_text' — старый формат ФИПИ с исходным текстом и фрагментом рецензии (А–Г + «Список терминов»)
+ * - null — для заданий не под №22
+ *
+ * @param {{
+ *   egeNumber?: number | null,
+ *   hasSourceText?: boolean,
+ *   sourceTextHtml?: string | null,
+ *   plainText?: string,
+ *   plainTextPreview?: string,
+ *   html?: string
+ * } | null | undefined} task
+ * @returns {'new_2027' | 'legacy_text' | null}
+ */
+export function detectEge22Format(task) {
+  if (!task || typeof task !== 'object') return null;
+  if (task.egeNumber !== undefined && task.egeNumber !== 22) return null;
+
+  const hasSourceText = Boolean(task.hasSourceText || task.sourceTextHtml);
+  const rawCombined = `${task.plainText || ''} ${task.plainTextPreview || ''} ${task.html || ''}`
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const isLegacyReview =
+    hasSourceText ||
+    /прочитайте\s+фрагмент\s+рецензии/i.test(rawCombined) ||
+    /список\s+терминов/i.test(rawCombined) ||
+    /\(А\)[\s_—–-]*[\s\S]*\(Г\)/i.test(rawCombined);
+
+  if (isLegacyReview) {
+    return 'legacy_text';
+  }
+
+  const isNewStandalone =
+    /установите\s+соответствие\s+между\s+предложениями/i.test(rawCombined) ||
+    /изобразительно-выразительных\s+средств\s+языка/i.test(rawCombined) ||
+    (/А\)/.test(rawCombined) && /Д\)/.test(rawCombined));
+
+  if (isNewStandalone) {
+    return 'new_2027';
+  }
+
+  return hasSourceText ? 'legacy_text' : 'new_2027';
+}

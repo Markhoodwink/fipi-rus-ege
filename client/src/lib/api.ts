@@ -3,6 +3,7 @@ import type {
   AttemptSource,
   AuthResponse,
   CheckAnswerResponse,
+  Ege22FormatFilter,
   FipiTask,
   MetaResponse,
   ProfileProgressResponse,
@@ -104,6 +105,7 @@ export async function fetchMeta(): Promise<MetaResponse> {
 
 export interface FetchTasksQuery {
   egeNumbers?: number[];
+  format22?: Ege22FormatFilter;
   theme?: string;
   answerType?: string;
   q?: string;
@@ -118,6 +120,9 @@ export async function fetchTasks(query: FetchTasksQuery): Promise<TasksResponse>
   const params = new URLSearchParams();
   if (query.egeNumbers && query.egeNumbers.length > 0) {
     params.set('egeNumber', query.egeNumbers.join(','));
+  }
+  if (query.format22 && query.format22 !== 'all') {
+    params.set('format22', query.format22);
   }
   if (query.theme) params.set('theme', query.theme);
   if (query.answerType && query.answerType !== 'all') params.set('answerType', query.answerType);
@@ -172,6 +177,7 @@ export async function generateVariant(options: {
   count?: number;
   excludeIds?: string[];
   seed?: number;
+  format22?: Ege22FormatFilter;
 }): Promise<VariantResponse> {
   return withOfflineFallback(
     () =>
@@ -298,6 +304,7 @@ export async function createSmartSession(options: {
   count?: number;
   egeNumbers?: number[];
   theme?: string;
+  format22?: Ege22FormatFilter;
   progress?: UserProgressStore;
   targetScore?: number;
   dailyGoal?: number;
