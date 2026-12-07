@@ -170,7 +170,7 @@ export function evaluateLearningState(rawProgress, options = {}) {
 
   for (const ev of progress.attemptHistory || []) {
     const taskMeta = resolveTaskLookup(options.taskIndex, ev.fipiId);
-    const egeNumber = ev.egeNumber ?? taskMeta?.egeNumber ?? progress.tasks[ev.fipiId]?.egeNumber ?? null;
+    const egeNumber = taskMeta?.egeNumber ?? ev.egeNumber ?? progress.tasks[ev.fipiId]?.egeNumber ?? null;
     const themes =
       ev.themes && ev.themes.length > 0
         ? ev.themes
@@ -202,7 +202,7 @@ export function evaluateLearningState(rawProgress, options = {}) {
     if (seenTaskInHistory.has(taskRec.fipiId)) continue;
     if (!isCorrectStatus(taskRec.status) && !isWrongStatus(taskRec.status)) continue;
     const taskMeta = resolveTaskLookup(options.taskIndex, taskRec.fipiId);
-    const egeNumber = taskRec.egeNumber ?? taskMeta?.egeNumber ?? null;
+    const egeNumber = taskMeta?.egeNumber ?? taskRec.egeNumber ?? null;
     const themes = Array.isArray(taskMeta?.themes) ? taskMeta.themes : [];
     const kesCodes = Array.isArray(taskMeta?.kesCodes) ? taskMeta.kesCodes : [];
     const synthetic = {
@@ -227,7 +227,7 @@ export function evaluateLearningState(rawProgress, options = {}) {
 
   for (const taskRec of Object.values(progress.tasks || {})) {
     const taskMeta = resolveTaskLookup(options.taskIndex, taskRec.fipiId);
-    const egeNumber = taskRec.egeNumber ?? taskMeta?.egeNumber ?? null;
+    const egeNumber = taskMeta?.egeNumber ?? taskRec.egeNumber ?? null;
     if (isCorrectStatus(taskRec.status) || isWrongStatus(taskRec.status)) {
       totalSolvedUnique++;
     }

@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { classifyEgeTask } from '../shared/egeClassifier.js';
 import { normalizeUserAnswer, encodeAnswerForFipi } from '../shared/answerNormalizer.js';
+import { evaluateLearningState } from '../shared/adaptiveEngine.js';
 
 describe('classifyEgeTask — классификация всех 27 заданий ЕГЭ по русскому языку', () => {
   const cases: { expected: number; input: Parameters<typeof classifyEgeTask>[0] }[] = [
@@ -246,6 +249,165 @@ describe('classifyEgeTask — классификация всех 27 задан�
   it('возвращает null для полностью неинформативного текста без КЭС', () => {
     const res = classifyEgeTask({ plainText: 'Неизвестный фрагмент', kesCodes: [] });
     expect(res.egeNumber).toBeNull();
+  });
+
+  it('регрессия v1.5.1: задания №16 с КЭС 3.8.1 (1F509A, D924A1) строго относятся к №16, а не №21', () => {
+    const res = classifyEgeTask({
+      plainText:
+        'Расставьте знаки препинания. Укажите предложения, в которых нужно поставить ОДНУ запятую. Запишите номера этих предложений. 1) Волк меняет шерсть да не повадки.',
+      kesCodes: ['3.8.1', '3.8.3', '3.8.4', '3.8.5', '3.8.6', '3.8.7', '3.8.8', '3.8.9'],
+      themes: ['3.8.1 Пунктуационный анализ предложения'],
+      answerType: 'choice',
+    });
+    expect(res.egeNumber).toBe(16);
+  });
+
+  it('регрессия v1.5.1: задание №16 со словами «средства выразительности» в варианте (50D045) относится к №16, а не №22', () => {
+    const res = classifyEgeTask({
+      plainText:
+        'Расставьте знаки препинания. Укажите два предложения, в которых нужно поставить ОДНУ запятую. 2) При анализе художественного текста следует указать как лексические средства создания образности так и синтаксические средства выразительности.',
+      kesCodes: ['3.8.4', '3.8.7'],
+      answerType: 'choice',
+    });
+    expect(res.egeNumber).toBe(16);
+  });
+
+  it('регрессия v1.5.1: задание СПП с цифрами в скобках и КЭС 3.8.4+3.8.7 (749E9D) относится к №19, а не №16', () => {
+    const res = classifyEgeTask({
+      plainText:
+        'Расставьте знаки препинания: укажите цифру(-ы), на месте которой(-ых) в предложении должна(-ы) стоять запятая(-ые). Берингов пролив напоминает большое озеро (1) на берегах (2) которого (3) раскинулась неприветливая тундра.',
+      kesCodes: ['3.8.4', '3.8.7'],
+      answerType: 'short',
+    });
+    expect(res.egeNumber).toBe(19);
+  });
+
+  it('регрессия v1.5.1: микротекстовый пропуск из списка слов (823A3A) относится к №1, а не №26', () => {
+    const res = classifyEgeTask({
+      plainText:
+        'Какое из приведённых ниже слов (сочетаний слов) должно стоять на месте пропуска в третьем (3) предложении текста? Выпишите это слово (сочетание слов).',
+      kesCodes: ['1.2'],
+      hasSourceText: true,
+      answerType: 'short',
+    });
+    expect(res.egeNumber).toBe(1);
+  });
+
+  it('регрессия v1.5.1: настоящие задания №21 («в соответствии с одним и тем же правилом пунктуации») строго относятся к №21', () => {
+    const res = classifyEgeTask({
+      plainText:
+        'Найдите предложения, в которых запятая ставится в соответствии с одним и тем же правилом пунктуации. Запишите номера этих предложений.',
+      kesCodes: ['3.8.1', '3.8.4', '3.8.5', '3.8.6', '3.8.7'],
+      answerType: 'short',
+    });
+    expect(res.egeNumber).toBe(21);
+  });
+});
+
+describe('Полная проверка реальной базы data/tasks.json и адаптивного движка (v1.5.1)', () => {
+  const rootDir = path.resolve(import.meta.dirname, '..');
+  const tasksRaw = JSON.parse(
+    fs.readFileSync(path.join(rootDir, 'data', 'tasks.json'), 'utf8')
+  ) as {
+    meta: { totalTasks: number; unclassifiedCount: number; countByEgeNumber: Record<string, number> };
+    tasks: Array<{
+      fipiId: string;
+      egeNumber: number | null;
+      egeTitle: string | null;
+      html?: string;
+      themes?: string[];
+      kesCodes?: string[];
+    }>;
+  };
+
+  const stripHtml = (html?: string) =>
+    String(html || '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  it('в data/tasks.json нет нераспознанных заданий, все номера 1–27 заполнены, а meta.countByEgeNumber точен на 100%', () => {
+    expect(tasksRaw.tasks.length).toBe(2090);
+    expect(tasksRaw.meta.totalTasks).toBe(2090);
+    expect(tasksRaw.meta.unclassifiedCount).toBe(0);
+
+    const actualCounts: Record<string, number> = {};
+    for (const t of tasksRaw.tasks) {
+      expect(t.egeNumber).not.toBeNull();
+      expect(t.egeTitle).toBeTruthy();
+      const k = String(t.egeNumber);
+      actualCounts[k] = (actualCounts[k] || 0) + 1;
+    }
+
+    for (let num = 1; num <= 27; num += 1) {
+      const k = String(num);
+      expect(actualCounts[k], `Пустой номер ЕГЭ №${num}`).toBeGreaterThan(0);
+      expect(tasksRaw.meta.countByEgeNumber[k]).toBe(actualCounts[k]);
+    }
+  });
+
+  it('в №21 нет ни одного задания с формулировкой «нужно поставить ОДНУ запятую», а в №16 — с «одним и тем же правилом пунктуации»', () => {
+    const tasks21 = tasksRaw.tasks.filter((t) => t.egeNumber === 21);
+    const tasks16 = tasksRaw.tasks.filter((t) => t.egeNumber === 16);
+
+    const leaked16In21 = tasks21.filter((t) => /нужно\s+поставить\s+одну\s+запятую/i.test(stripHtml(t.html)));
+    const leaked21In16 = tasks16.filter((t) =>
+      /одним\s+и\s+тем\s+же\s+правилом\s+пунктуации/i.test(stripHtml(t.html))
+    );
+
+    expect(leaked16In21).toHaveLength(0);
+    expect(leaked21In16).toHaveLength(0);
+
+    expect(tasksRaw.tasks.find((t) => t.fipiId === '1F509A')?.egeNumber).toBe(16);
+    expect(tasksRaw.tasks.find((t) => t.fipiId === 'D924A1')?.egeNumber).toBe(16);
+    expect(tasksRaw.tasks.find((t) => t.fipiId === '50D045')?.egeNumber).toBe(16);
+    expect(tasksRaw.tasks.find((t) => t.fipiId === '749E9D')?.egeNumber).toBe(19);
+    expect(tasksRaw.tasks.find((t) => t.fipiId === '823A3A')?.egeNumber).toBe(1);
+  });
+
+  it('адаптивный движок пересчитывает прогресс ранее решённого задания (1F509A со старым egeNumber=21) в актуальный №16', () => {
+    const taskIndex = new Map(tasksRaw.tasks.map((t) => [t.fipiId.toUpperCase(), t]));
+    const legacyProgress = {
+      schemaVersion: 2,
+      tasks: {
+        '1F509A': {
+          fipiId: '1F509A',
+          egeNumber: 21,
+          status: 'correct',
+          attempts: 1,
+          correctAttempts: 1,
+          wrongAttempts: 0,
+          bookmarked: true,
+          note: 'Запомнить правило ОЧП',
+          lastAttemptAt: '2026-12-06T12:00:00.000Z',
+          updatedAt: '2026-12-06T12:00:00.000Z',
+        },
+      },
+      attemptHistory: [
+        {
+          id: 'att-1',
+          fipiId: '1F509A',
+          egeNumber: 21,
+          correct: true,
+          timestamp: '2026-12-06T12:00:00.000Z',
+          source: 'bank',
+        },
+      ],
+    };
+
+    const state = evaluateLearningState(legacyProgress, {
+      taskIndex,
+      now: '2026-12-07T12:00:00.000Z',
+    });
+
+    const mastery16 = state.masteryByNumber.find((m) => m.egeNumber === 16);
+    const mastery21 = state.masteryByNumber.find((m) => m.egeNumber === 21);
+
+    expect(mastery16?.attempts).toBe(1);
+    expect(mastery16?.uniqueSolved).toBe(1);
+    expect(mastery21?.attempts).toBe(0);
+    expect(mastery21?.uniqueSolved).toBe(0);
   });
 });
 

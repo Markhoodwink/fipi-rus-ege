@@ -17,7 +17,7 @@ const DB_VERSION = 1;
 const BUNDLE_STORE = 'bundle';
 const ATTEMPT_QUEUE_STORE = 'attemptQueue';
 const BUNDLE_KEY = 'current';
-const OFFLINE_CACHE_NAME = 'fipi-rus-ege-v1.5.0';
+const OFFLINE_CACHE_NAME = 'fipi-rus-ege-v1.5.1';
 
 export interface OfflineBankStatus {
   available: boolean;
@@ -330,7 +330,7 @@ export async function downloadOfflineBank(
   });
 
   const record: StoredOfflineBundle = {
-    version: String(payload.version || '1.5.0'),
+    version: String(payload.version || '1.5.1'),
     generatedAt: payload.generatedAt || new Date().toISOString(),
     downloadedAt: new Date().toISOString(),
     totalTasks: payload.totalTasks ?? tasks.length,

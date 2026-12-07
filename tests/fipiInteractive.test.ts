@@ -241,8 +241,10 @@ describe('fipiInteractive — быстрый выбор ответов и нор
       const res = detectInteractiveMode(task);
 
       // Задания с трансформацией слова, свободным вводом, встроенными виджетами и сочинение -> строго none
+      const isFreeTextTask1 =
+        task.egeNumber === 1 && !/какое\s+из\s+привед[её]нных\s+ниже\s+слов/i.test(task.html || '');
       if (
-        task.egeNumber === 1 ||
+        isFreeTextTask1 ||
         task.egeNumber === 5 ||
         task.egeNumber === 6 ||
         task.egeNumber === 7 ||

@@ -133,13 +133,13 @@ describe('v1.5.0 — правила ЕГЭ, словники ФИПИ и офл�
     expect(notModified.status).toBe(304);
   });
 
-  it('sw.js и package.json обновлены до версии 1.5.0', () => {
+  it('sw.js и package.json обновлены до версии 1.5.1', () => {
     const rootDir = path.resolve(import.meta.dirname, '..');
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
       version: string;
     };
     const sw = fs.readFileSync(path.join(rootDir, 'client', 'public', 'sw.js'), 'utf8');
-    expect(pkg.version).toBe('1.5.0');
-    expect(sw).toContain('fipi-rus-ege-v1.5.0');
+    expect(pkg.version).toBe('1.5.1');
+    expect(sw).toContain('fipi-rus-ege-v1.5.1');
   });
 });

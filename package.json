@@ -1,6 +1,6 @@
 {
   "name": "fipi-rus-ege",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "description": "Тренажёр ЕГЭ по русскому языку на основе открытого банка заданий ФИПИ",
   "type": "module",
   "scripts": {
