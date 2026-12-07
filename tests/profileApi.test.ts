@@ -256,4 +256,42 @@ describe('Auth & Profile Cloud Sync REST API', () => {
     expect(reloadedProgress.tasks.TASK_12_A.note).toBe('Глаголы I и II спряжения');
     expect(reloadedProgress.variantHistory).toHaveLength(1);
   });
+
+  it('принимает пользовательскую дневную цель 1..200 и отклоняет некорректные значения с понятным сообщением', async () => {
+    const { app } = createProfileTestEnv();
+    const agent = request.agent(app);
+
+    await agent.post('/api/auth/register').send({
+      username: 'goal_tester',
+      password: 'password123',
+    });
+
+    // Допустимые значения: 1, 12, 45, 200
+    for (const validGoal of [1, 12, 45, 200]) {
+      const res = await agent.patch('/api/profile/settings').send({ dailyGoal: validGoal });
+      expect(res.status).toBe(200);
+      expect(res.body.user.dailyGoal).toBe(validGoal);
+      expect(res.body.adaptive.activity.dailyGoal).toBe(validGoal);
+
+      const meRes = await agent.get('/api/auth/me');
+      expect(meRes.status).toBe(200);
+      expect(meRes.body.user.dailyGoal).toBe(validGoal);
+
+      const progressRes = await agent.get('/api/profile/progress');
+      expect(progressRes.status).toBe(200);
+      expect(progressRes.body.progress.preferences.dailyGoal).toBe(validGoal);
+      expect(progressRes.body.adaptive.activity.dailyGoal).toBe(validGoal);
+    }
+
+    // Недопустимые значения: 0, -3, 201, 10.5
+    for (const invalidGoal of [0, -3, 201, 10.5, 'abc']) {
+      const badRes = await agent.patch('/api/profile/settings').send({ dailyGoal: invalidGoal });
+      expect(badRes.status).toBe(400);
+      expect(badRes.body.error).toContain('от 1 до 200');
+    }
+
+    // После отклонённых запросов сохраняется последнее валидное значение (200)
+    const afterBadMe = await agent.get('/api/auth/me');
+    expect(afterBadMe.body.user.dailyGoal).toBe(200);
+  });
 });

@@ -1,6 +1,11 @@
 export const PROGRESS_SCHEMA_VERSION: 2;
 export const MAX_ATTEMPT_HISTORY: number;
 export const MAX_VARIANT_HISTORY: number;
+export const MIN_DAILY_GOAL: number;
+export const MAX_DAILY_GOAL: number;
+export const DAILY_GOAL_ERROR_MESSAGE: string;
+
+export function parseValidDailyGoal(raw: unknown): number | null;
 
 export function toDateKey(input?: Date | string | number): string;
 export function isCorrectStatus(status?: string | null): boolean;

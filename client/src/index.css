@@ -87,8 +87,8 @@ body {
   line-height: 1.72;
   color: var(--text-primary);
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .fipi-content p {
@@ -124,7 +124,7 @@ body {
   margin: 0.65rem 0;
 }
 
-.fipi-table-wrap table {
+.fipi-table-wrap > table {
   margin: 0;
 }
 
@@ -137,9 +137,51 @@ body {
 
 .fipi-content td,
 .fipi-content th {
-  padding: 0.38rem 0.5rem;
+  padding: 0.42rem 0.5rem;
   vertical-align: top;
   border-bottom: 1px solid var(--border-color);
+  word-break: normal;
+  overflow-wrap: break-word;
+}
+
+.fipi-content td p:first-child,
+.fipi-content th p:first-child {
+  margin-top: 0;
+}
+
+.fipi-content td p:last-child,
+.fipi-content th p:last-child {
+  margin-bottom: 0;
+}
+
+.fipi-content td.fipi-td-spacer {
+  width: 0 !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  font-size: 0;
+  line-height: 0;
+}
+
+.fipi-content td.fipi-td-marker,
+.fipi-content th.fipi-td-marker {
+  width: 1% !important;
+  min-width: 2.25rem;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+  vertical-align: top !important;
+  text-align: left;
+  padding: 0.42rem 0.65rem 0.42rem 0.15rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.fipi-content td.fipi-td-text {
+  width: auto;
+  vertical-align: top !important;
+  word-break: normal;
+  overflow-wrap: break-word;
 }
 
 .fipi-content tr:last-child td,
@@ -154,6 +196,115 @@ body {
   margin: 0.5rem 0;
 }
 
+/* Интерактивные маркеры (1), (2)... прямо в тексте задания */
+.fipi-inline-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.75rem;
+  min-height: 1.65rem;
+  padding: 0.05rem 0.38rem;
+  margin: 0 0.14rem;
+  border-radius: 0.45rem;
+  border: 1.5px solid var(--border-strong);
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.84em;
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: baseline;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fipi-inline-marker:hover {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.fipi-inline-marker:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.fipi-inline-marker.is-selected {
+  border-color: var(--accent);
+  background-color: var(--accent);
+  color: #FFFFFF;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+}
+
+/* Интерактивные строки и списки слов в заданиях ФИПИ */
+.fipi-content tr.fipi-interactive-row {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease;
+}
+
+.fipi-content tr.fipi-interactive-row:hover td:not(.fipi-td-spacer) {
+  background-color: var(--bg-subtle);
+}
+
+.fipi-content tr.fipi-interactive-row:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.fipi-content tr.fipi-interactive-row.is-selected td:not(.fipi-td-spacer) {
+  background-color: var(--accent-soft);
+}
+
+.fipi-content tr.fipi-interactive-row.is-selected td.fipi-td-marker {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.fipi-content tr.fipi-word-row td:not(.fipi-td-spacer) {
+  padding: 0.52rem 0.72rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fipi-content tr.fipi-word-row.is-selected td:not(.fipi-td-spacer) {
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.fipi-content .fipi-interactive-block {
+  cursor: pointer;
+  border-radius: 0.5rem;
+  padding: 0.42rem 0.65rem;
+  border: 1px solid transparent;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.fipi-content .fipi-interactive-block:hover {
+  background-color: var(--bg-subtle);
+  border-color: var(--border-color);
+}
+
+.fipi-content .fipi-interactive-block.is-selected {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.fipi-content .fipi-word-row.fipi-interactive-block {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.fipi-content .fipi-word-row.fipi-interactive-block.is-selected {
+  color: var(--accent);
+  font-weight: 700;
+}
+
 /* Компактное отображение вариантов ответа */
 .fipi-option-html {
   font-family: 'PT Serif', Georgia, 'Times New Roman', serif;
@@ -161,8 +312,8 @@ body {
   line-height: 1.6;
   color: var(--text-primary);
   max-width: 100%;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 .fipi-option-html p {

@@ -1,6 +1,32 @@
 export const PROGRESS_SCHEMA_VERSION = 2;
 export const MAX_ATTEMPT_HISTORY = 2000;
 export const MAX_VARIANT_HISTORY = 200;
+export const MIN_DAILY_GOAL = 1;
+export const MAX_DAILY_GOAL = 200;
+export const DAILY_GOAL_ERROR_MESSAGE =
+  'Цель должна быть целым числом от 1 до 200 заданий в день.';
+
+/**
+ * Строгая валидация пользовательской дневной цели (целое число от 1 до 200).
+ * Возвращает целое число или null, если значение некорректно.
+ * @param {unknown} raw
+ * @returns {number | null}
+ */
+export function parseValidDailyGoal(raw) {
+  if (raw === null || raw === undefined || typeof raw === 'boolean') return null;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) return null;
+    const parsed = Number(trimmed);
+    return Number.isInteger(parsed) && parsed >= MIN_DAILY_GOAL && parsed <= MAX_DAILY_GOAL
+      ? parsed
+      : null;
+  }
+  if (typeof raw === 'number') {
+    return Number.isInteger(raw) && raw >= MIN_DAILY_GOAL && raw <= MAX_DAILY_GOAL ? raw : null;
+  }
+  return null;
+}
 
 export function toDateKey(input) {
   const date = input instanceof Date ? input : new Date(input || Date.now());
@@ -99,7 +125,7 @@ export function normalizeProgressV2(raw, options = {}) {
   const preferences = {
     targetScore: clampInt(rawPrefs.targetScore, 40, 100, 85),
     examDate: normalizeExamDate(rawPrefs.examDate),
-    dailyGoal: clampInt(rawPrefs.dailyGoal, 1, 100, 15),
+    dailyGoal: clampInt(rawPrefs.dailyGoal, MIN_DAILY_GOAL, MAX_DAILY_GOAL, 15),
   };
 
   const favoriteSet = new Set();

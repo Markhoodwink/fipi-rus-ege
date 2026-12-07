@@ -5,6 +5,8 @@ import {
   isWrongStatus,
   toDateKey,
   clampInt,
+  MIN_DAILY_GOAL,
+  MAX_DAILY_GOAL,
 } from './progressMerge.js';
 
 export const STATUS_TIER_LABELS = {
@@ -152,8 +154,8 @@ export function evaluateLearningState(rawProgress, options = {}) {
   );
   const dailyGoal = clampInt(
     options.dailyGoal ?? progress.preferences?.dailyGoal,
-    1,
-    100,
+    MIN_DAILY_GOAL,
+    MAX_DAILY_GOAL,
     15
   );
   const examDate = options.examDate !== undefined ? options.examDate : progress.preferences?.examDate ?? null;

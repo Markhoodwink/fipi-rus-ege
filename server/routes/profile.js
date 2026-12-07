@@ -3,6 +3,10 @@ import {
   evaluateLearningState,
   selectSmartSessionTasks,
 } from '../../shared/adaptiveEngine.js';
+import {
+  DAILY_GOAL_ERROR_MESSAGE,
+  parseValidDailyGoal,
+} from '../../shared/progressMerge.js';
 import { getSessionTokenFromRequest } from './auth.js';
 
 export function createProfileRouter({ profileStore, taskStore }) {
@@ -31,7 +35,16 @@ export function createProfileRouter({ profileStore, taskStore }) {
     });
 
   router.patch('/settings', requireAuth, (req, res) => {
-    const updated = profileStore.updateSettings(req.authUser.id, req.body || {});
+    const body = req.body && typeof req.body === 'object' ? { ...req.body } : {};
+    if (body.dailyGoal !== undefined) {
+      const validDailyGoal = parseValidDailyGoal(body.dailyGoal);
+      if (validDailyGoal === null) {
+        return res.status(400).json({ error: DAILY_GOAL_ERROR_MESSAGE });
+      }
+      body.dailyGoal = validDailyGoal;
+    }
+
+    const updated = profileStore.updateSettings(req.authUser.id, body);
     if (!updated) {
       return res.status(404).json({ error: 'Профиль не найден.' });
     }

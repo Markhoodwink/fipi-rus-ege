@@ -10,6 +10,8 @@ import {
   toDateKey,
   MAX_ATTEMPT_HISTORY,
   MAX_VARIANT_HISTORY,
+  MIN_DAILY_GOAL,
+  MAX_DAILY_GOAL,
 } from '../../shared/progressMerge.js';
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 дней
@@ -182,7 +184,12 @@ export class ProfileStore {
       passwordSalt: salt,
       targetScore: clampInt(normalizedInitial.preferences?.targetScore, 40, 100, 85),
       examDate: normalizeExamDate(normalizedInitial.preferences?.examDate),
-      dailyGoal: clampInt(normalizedInitial.preferences?.dailyGoal, 1, 100, 15),
+      dailyGoal: clampInt(
+        normalizedInitial.preferences?.dailyGoal,
+        MIN_DAILY_GOAL,
+        MAX_DAILY_GOAL,
+        15
+      ),
       createdAt: now,
       updatedAt: now,
     };
@@ -292,7 +299,7 @@ export class ProfileStore {
       user.targetScore = clampInt(patch.targetScore, 40, 100, user.targetScore);
     }
     if (patch.dailyGoal !== undefined) {
-      user.dailyGoal = clampInt(patch.dailyGoal, 1, 100, user.dailyGoal);
+      user.dailyGoal = clampInt(patch.dailyGoal, MIN_DAILY_GOAL, MAX_DAILY_GOAL, user.dailyGoal);
     }
     if (patch.examDate !== undefined) {
       user.examDate = patch.examDate === null || patch.examDate === '' ? null : normalizeExamDate(patch.examDate);

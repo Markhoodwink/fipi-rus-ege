@@ -1,5 +1,11 @@
 import { useState, useEffect, useRef } from 'react';
 import { X, Save, Loader2, Download, Upload, Calendar, Target, Flame } from 'lucide-react';
+import {
+  DAILY_GOAL_ERROR_MESSAGE,
+  MAX_DAILY_GOAL,
+  MIN_DAILY_GOAL,
+  parseValidDailyGoal,
+} from '@shared/progressMerge.js';
 import type { UserProfile, UserProgressStore } from '../types';
 import { exportProgressJson, parseImportedProgress } from '../lib/storage';
 
@@ -18,7 +24,7 @@ interface ProfileSettingsModalProps {
 }
 
 const SCORE_PRESETS = [70, 80, 90, 100];
-const DAILY_GOAL_PRESETS = [5, 10, 15, 20, 30];
+const DAILY_GOAL_PRESETS = [5, 10, 15, 20, 30, 50];
 
 export function ProfileSettingsModal({
   open,
@@ -35,8 +41,8 @@ export function ProfileSettingsModal({
   const [examDate, setExamDate] = useState(
     user?.examDate ?? progress.preferences?.examDate ?? ''
   );
-  const [dailyGoal, setDailyGoal] = useState(
-    user?.dailyGoal ?? progress.preferences?.dailyGoal ?? 15
+  const [dailyGoalInput, setDailyGoalInput] = useState(
+    String(user?.dailyGoal ?? progress.preferences?.dailyGoal ?? 15)
   );
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
@@ -47,11 +53,13 @@ export function ProfileSettingsModal({
     setDisplayName(user?.displayName || '');
     setTargetScore(user?.targetScore ?? progress.preferences?.targetScore ?? 85);
     setExamDate(user?.examDate ?? progress.preferences?.examDate ?? '');
-    setDailyGoal(user?.dailyGoal ?? progress.preferences?.dailyGoal ?? 15);
+    setDailyGoalInput(String(user?.dailyGoal ?? progress.preferences?.dailyGoal ?? 15));
     setFeedback(null);
   }, [open, user, progress.preferences]);
 
   if (!open) return null;
+
+  const parsedDailyGoal = parseValidDailyGoal(dailyGoalInput);
 
   const daysUntilExam = (() => {
     if (!examDate) return null;
@@ -64,6 +72,11 @@ export function ProfileSettingsModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const validDailyGoal = parseValidDailyGoal(dailyGoalInput);
+    if (validDailyGoal === null) {
+      setFeedback({ ok: false, text: DAILY_GOAL_ERROR_MESSAGE });
+      return;
+    }
     setSaving(true);
     setFeedback(null);
     try {
@@ -71,7 +84,7 @@ export function ProfileSettingsModal({
         displayName: user ? displayName.trim() || user.username : undefined,
         targetScore,
         examDate: examDate.trim() ? examDate.trim() : null,
-        dailyGoal,
+        dailyGoal: validDailyGoal,
       });
       setFeedback({ ok: true, text: 'Настройки профиля сохранены.' });
       setTimeout(() => {
@@ -228,28 +241,65 @@ export function ProfileSettingsModal({
           {/* Ежедневная цель */}
           <div>
             <div className="mb-1.5 flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-semibold">
+              <label
+                htmlFor="profile-daily-goal"
+                className="flex items-center gap-1.5 text-xs font-semibold"
+              >
                 <Flame className="h-3.5 w-3.5" style={{ color: 'var(--warning)' }} />
                 <span>Цель на день (заданий)</span>
+              </label>
+              <span className="font-mono-id text-xs font-bold">
+                {parsedDailyGoal !== null ? `${parsedDailyGoal} в день` : '1–200 в день'}
               </span>
-              <span className="font-mono-id text-xs font-bold">{dailyGoal} в день</span>
             </div>
             <div className="flex flex-wrap gap-1.5">
               {DAILY_GOAL_PRESETS.map((goal) => (
                 <button
                   key={goal}
                   type="button"
-                  onClick={() => setDailyGoal(goal)}
+                  onClick={() => {
+                    setDailyGoalInput(String(goal));
+                    if (feedback && !feedback.ok) setFeedback(null);
+                  }}
                   className="font-mono-id rounded-md border px-3 py-1.5 text-xs font-semibold transition-colors"
                   style={{
-                    borderColor: dailyGoal === goal ? 'var(--accent)' : 'var(--border-color)',
-                    backgroundColor: dailyGoal === goal ? 'var(--accent-soft)' : 'var(--bg-page)',
-                    color: dailyGoal === goal ? 'var(--accent)' : 'var(--text-secondary)',
+                    borderColor: parsedDailyGoal === goal ? 'var(--accent)' : 'var(--border-color)',
+                    backgroundColor: parsedDailyGoal === goal ? 'var(--accent-soft)' : 'var(--bg-page)',
+                    color: parsedDailyGoal === goal ? 'var(--accent)' : 'var(--text-secondary)',
                   }}
                 >
                   {goal}
                 </button>
               ))}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Своя цель:
+              </span>
+              <input
+                id="profile-daily-goal"
+                type="number"
+                inputMode="numeric"
+                min={MIN_DAILY_GOAL}
+                max={MAX_DAILY_GOAL}
+                step={1}
+                value={dailyGoalInput}
+                onChange={(e) => {
+                  setDailyGoalInput(e.target.value);
+                  if (feedback && !feedback.ok) setFeedback(null);
+                }}
+                aria-label="Своя цель заданий в день"
+                className="font-mono-id w-28 rounded-lg border px-3 py-1.5 text-base font-semibold focus:outline-none sm:text-sm"
+                style={{
+                  borderColor:
+                    parsedDailyGoal === null ? 'var(--danger)' : 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-page)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                от {MIN_DAILY_GOAL} до {MAX_DAILY_GOAL}
+              </span>
             </div>
           </div>
 

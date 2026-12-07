@@ -859,7 +859,7 @@ export function VariantBuilder({
 
       {/* Кнопки перехода между заданиями */}
       <div
-        className="flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0"
+        className="mb-4 flex items-center justify-between gap-2 rounded-xl border px-3 py-2 sm:border-0 sm:bg-transparent sm:p-0 md:mb-0"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-color)',

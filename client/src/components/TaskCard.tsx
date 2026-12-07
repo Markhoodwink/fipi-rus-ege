@@ -25,6 +25,15 @@ import type {
   TaskProgress,
 } from '../types';
 import { checkAnswer, revealCachedAnswer, resolveAssetUrl } from '../lib/api';
+import {
+  detectInteractiveMode,
+  enhanceTaskHtml,
+  normalizeWordOptionValue,
+  parseSelectedDigits,
+  toggleDigitInAnswer,
+  toggleWordInAnswer,
+} from '../lib/fipiInteractive';
+import { QuickAnswerSelector } from './QuickAnswerSelector';
 
 interface TaskCardProps {
   task: FipiTask;
@@ -56,14 +65,9 @@ interface TaskCardProps {
   indexLabel?: string;
 }
 
-function prepareTaskHtml(html: string): string {
+function preparePlainFipiHtml(html: string): string {
   if (!html) return '';
-  const withAssets = html.replace(/src="(fipi-assets\/[^"]+)"/g, (_m, p1: string) => {
-    return `src="${resolveAssetUrl(p1)}"`;
-  });
-  return withAssets
-    .replace(/<table(\b[^>]*)>/gi, '<div class="fipi-table-wrap"><table$1>')
-    .replace(/<\/table>/gi, '</table></div>');
+  return enhanceTaskHtml(html, undefined, '', resolveAssetUrl);
 }
 
 export function TaskCard({
@@ -100,6 +104,7 @@ export function TaskCard({
 
   const initialExamValueRef = useRef(examValue);
   const initialNoteRef = useRef(note);
+  const taskContentRef = useRef<HTMLDivElement | null>(null);
   initialExamValueRef.current = examValue;
   initialNoteRef.current = note;
 
@@ -124,23 +129,56 @@ export function TaskCard({
 
   const effectiveResult = examMode ? examResult ?? null : checkResult ?? examResult ?? null;
 
-  const processedHtml = useMemo(() => prepareTaskHtml(task.html), [task.html]);
+  const interactiveAnalysis = useMemo(() => detectInteractiveMode(task), [task]);
+
+  const processedHtml = useMemo(
+    () => enhanceTaskHtml(task.html, interactiveAnalysis, '', resolveAssetUrl),
+    [task.html, interactiveAnalysis]
+  );
   const processedSourceHtml = useMemo(
-    () => (task.sourceTextHtml ? prepareTaskHtml(task.sourceTextHtml) : ''),
+    () => (task.sourceTextHtml ? preparePlainFipiHtml(task.sourceTextHtml) : ''),
     [task.sourceTextHtml]
   );
+
+  // Синхронизация подсветки интерактивных строк/маркеров в DOM без пересборки HTML и без скачков прокрутки
+  useEffect(() => {
+    const container = taskContentRef.current;
+    if (!container) return;
+
+    if (
+      interactiveAnalysis.mode === 'inline_markers' ||
+      interactiveAnalysis.mode === 'digit_rows'
+    ) {
+      const selected = parseSelectedDigits(answerInput, interactiveAnalysis.digits);
+      const nodes = container.querySelectorAll<HTMLElement>('[data-fipi-digit]');
+      nodes.forEach((el) => {
+        const d = Number(el.dataset.fipiDigit);
+        const active = selected.has(d);
+        el.classList.toggle('is-selected', active);
+        el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    } else if (interactiveAnalysis.mode === 'word_list') {
+      const selectedWord = normalizeWordOptionValue(answerInput);
+      const nodes = container.querySelectorAll<HTMLElement>('[data-fipi-word]');
+      nodes.forEach((el) => {
+        const word = el.dataset.fipiWord || '';
+        const active = Boolean(selectedWord) && selectedWord === word;
+        el.classList.toggle('is-selected', active);
+        el.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+  }, [answerInput, interactiveAnalysis, processedHtml]);
+
+  const choiceDigits = useMemo(() => {
+    if (task.answerType !== 'choice' || !task.options || task.options.length === 0) return [];
+    return task.options.map((opt) => opt.number);
+  }, [task.answerType, task.options]);
 
   // Текущие выбранные пункты для заданий с выбором вариантов
   const selectedChoiceSet = useMemo(() => {
     if (task.answerType !== 'choice') return new Set<number>();
-    return new Set(
-      answerInput
-        .replace(/[^1-9]/g, '')
-        .split('')
-        .map(Number)
-        .filter((n) => n >= 1 && n <= (task.options?.length || 9))
-    );
-  }, [answerInput, task.answerType, task.options?.length]);
+    return parseSelectedDigits(answerInput, choiceDigits);
+  }, [answerInput, task.answerType, choiceDigits]);
 
   const updateAnswer = (next: string) => {
     setAnswerInput(next);
@@ -150,13 +188,52 @@ export function TaskCard({
   };
 
   const toggleChoiceOption = (num: number) => {
-    const next = new Set(selectedChoiceSet);
-    if (next.has(num)) next.delete(num);
-    else next.add(num);
-    const formatted = Array.from(next)
-      .sort((a, b) => a - b)
-      .join('');
-    updateAnswer(formatted);
+    const allowed =
+      interactiveAnalysis.digits.length > 0 ? interactiveAnalysis.digits : choiceDigits;
+    updateAnswer(toggleDigitInAnswer(answerInput, num, allowed));
+  };
+
+  const toggleWordOption = (wordValue: string) => {
+    updateAnswer(toggleWordInAnswer(answerInput, wordValue));
+  };
+
+  const handleTaskContentClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (interactiveAnalysis.mode === 'none') return;
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      '[data-fipi-digit], [data-fipi-word]'
+    );
+    if (!target || !taskContentRef.current?.contains(target)) return;
+
+    if (target.dataset.fipiDigit) {
+      const digit = Number(target.dataset.fipiDigit);
+      if (Number.isInteger(digit) && digit >= 1 && digit <= 9) {
+        updateAnswer(toggleDigitInAnswer(answerInput, digit, interactiveAnalysis.digits));
+      }
+      return;
+    }
+
+    if (target.dataset.fipiWord) {
+      updateAnswer(toggleWordInAnswer(answerInput, target.dataset.fipiWord));
+    }
+  };
+
+  const handleTaskContentKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (interactiveAnalysis.mode === 'none') return;
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const el = e.target as HTMLElement | null;
+    if (!el || el.tagName === 'BUTTON') return;
+    const target = el.closest<HTMLElement>('[data-fipi-digit], [data-fipi-word]');
+    if (!target || !taskContentRef.current?.contains(target)) return;
+
+    e.preventDefault();
+    if (target.dataset.fipiDigit) {
+      const digit = Number(target.dataset.fipiDigit);
+      if (Number.isInteger(digit) && digit >= 1 && digit <= 9) {
+        updateAnswer(toggleDigitInAnswer(answerInput, digit, interactiveAnalysis.digits));
+      }
+    } else if (target.dataset.fipiWord) {
+      updateAnswer(toggleWordInAnswer(answerInput, target.dataset.fipiWord));
+    }
   };
 
   // Значения слотов для заданий на соответствие (А, Б, В, Г, Д)
@@ -461,7 +538,13 @@ export function TaskCard({
         )}
 
         {/* Условие задания */}
-        <div className="fipi-content" dangerouslySetInnerHTML={{ __html: processedHtml }} />
+        <div
+          ref={taskContentRef}
+          onClick={handleTaskContentClick}
+          onKeyDown={handleTaskContentKeyDown}
+          className="fipi-content"
+          dangerouslySetInnerHTML={{ __html: processedHtml }}
+        />
 
         {/* Интерактивные варианты выбора (choice) */}
         {task.answerType === 'choice' && task.options && task.options.length > 0 && (
@@ -480,7 +563,7 @@ export function TaskCard({
                   }}
                 >
                   <span
-                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold transition-colors"
+                    className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border text-xs font-bold transition-colors select-none"
                     style={{
                       borderColor: checked ? 'var(--accent)' : 'var(--border-strong)',
                       backgroundColor: checked ? 'var(--accent)' : 'var(--bg-surface)',
@@ -491,7 +574,7 @@ export function TaskCard({
                   </span>
                   <div
                     className="fipi-option-html min-w-0 flex-1 break-words"
-                    dangerouslySetInnerHTML={{ __html: prepareTaskHtml(opt.html) }}
+                    dangerouslySetInnerHTML={{ __html: preparePlainFipiHtml(opt.html) }}
                   />
                 </button>
               );
@@ -639,6 +722,15 @@ export function TaskCard({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-3">
+            <QuickAnswerSelector
+              analysis={interactiveAnalysis}
+              choiceDigits={choiceDigits}
+              answerInput={answerInput}
+              onToggleDigit={toggleChoiceOption}
+              onToggleWord={toggleWordOption}
+              onClear={() => updateAnswer('')}
+            />
+
             <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-2">
               <div className="min-w-0 flex-1">
                 <input
@@ -646,11 +738,15 @@ export function TaskCard({
                   value={answerInput}
                   onChange={(e) => updateAnswer(e.target.value)}
                   placeholder={
-                    task.answerType === 'choice'
+                    task.answerType === 'choice' ||
+                    interactiveAnalysis.mode === 'digit_rows' ||
+                    interactiveAnalysis.mode === 'inline_markers'
                       ? 'Выберите пункты или введите цифры (например, 24)'
-                      : task.answerType === 'matching'
-                        ? 'Выберите цифры или введите ряд (например, 35416)'
-                        : 'Введите ваш ответ…'
+                      : interactiveAnalysis.mode === 'word_list'
+                        ? 'Нажмите на слово выше или введите ответ…'
+                        : task.answerType === 'matching'
+                          ? 'Выберите цифры или введите ряд (например, 35416)'
+                          : 'Введите ваш ответ…'
                   }
                   aria-label="Поле ввода ответа"
                   className="min-h-11 w-full rounded-lg border px-3.5 py-2.5 text-base font-medium focus:outline-none sm:text-sm"

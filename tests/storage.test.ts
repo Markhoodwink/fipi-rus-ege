@@ -214,4 +214,29 @@ describe('storage — версионированное хранение и ми�
     expect(merged.variantHistory).toHaveLength(2);
     expect(merged.bestStreak).toBe(5);
   });
+
+  it('сохраняет пользовательскую дневную цель (1–200) в localStorage в гостевом режиме', () => {
+    const mem = createMemoryStorage();
+    for (const goal of [1, 12, 45, 200]) {
+      const next = migrateProgressData({
+        schemaVersion: 2,
+        preferences: { targetScore: 90, examDate: null, dailyGoal: goal },
+      });
+      saveProgress(next, mem);
+      const loaded = loadProgress(mem);
+      expect(loaded.preferences.dailyGoal).toBe(goal);
+    }
+
+    const clampedHigh = migrateProgressData({
+      schemaVersion: 2,
+      preferences: { dailyGoal: 350 },
+    });
+    expect(clampedHigh.preferences.dailyGoal).toBe(200);
+
+    const clampedLow = migrateProgressData({
+      schemaVersion: 2,
+      preferences: { dailyGoal: 0 },
+    });
+    expect(clampedLow.preferences.dailyGoal).toBe(1);
+  });
 });

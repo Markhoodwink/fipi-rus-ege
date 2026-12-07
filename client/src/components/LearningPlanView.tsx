@@ -19,6 +19,12 @@ import {
   CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
+import {
+  DAILY_GOAL_ERROR_MESSAGE,
+  MAX_DAILY_GOAL,
+  MIN_DAILY_GOAL,
+  parseValidDailyGoal,
+} from '@shared/progressMerge.js';
 import type {
   AdaptiveLearningSummary,
   AttemptSource,
@@ -54,7 +60,10 @@ interface LearningPlanViewProps {
   onJumpToBank: (opts: { egeNumbers?: number[]; theme?: string }) => void;
   onOpenSettings: () => void;
   onOpenAuth: () => void;
+  onSaveDailyGoal: (dailyGoal: number) => Promise<void>;
 }
+
+const DAILY_GOAL_PRESETS = [5, 10, 15, 20, 30, 50];
 
 const TIER_STYLES: Record<
   StatusTier,
@@ -129,6 +138,7 @@ export function LearningPlanView({
   onJumpToBank,
   onOpenSettings,
   onOpenAuth,
+  onSaveDailyGoal,
 }: LearningPlanViewProps) {
   const [session, setSession] = useState<SmartSessionResponse | null>(null);
   const [sessionIdx, setSessionIdx] = useState(0);
@@ -137,7 +147,37 @@ export function LearningPlanView({
   const [loadingSession, setLoadingSession] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
 
+  const [goalEditorOpen, setGoalEditorOpen] = useState(false);
+  const [goalInput, setGoalInput] = useState(String(adaptive.activity.dailyGoal));
+  const [goalSaving, setGoalSaving] = useState(false);
+  const [goalError, setGoalError] = useState<string | null>(null);
+
   const favSet = useMemo(() => new Set(progress.favorites), [progress.favorites]);
+
+  const handleOpenGoalEditor = () => {
+    setGoalInput(String(adaptive.activity.dailyGoal));
+    setGoalError(null);
+    setGoalEditorOpen((v) => !v);
+  };
+
+  const handleSubmitDailyGoal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsed = parseValidDailyGoal(goalInput);
+    if (parsed === null) {
+      setGoalError(DAILY_GOAL_ERROR_MESSAGE);
+      return;
+    }
+    setGoalSaving(true);
+    setGoalError(null);
+    try {
+      await onSaveDailyGoal(parsed);
+      setGoalEditorOpen(false);
+    } catch (err) {
+      setGoalError(err instanceof Error ? err.message : 'Не удалось сохранить цель на день.');
+    } finally {
+      setGoalSaving(false);
+    }
+  };
 
   const startSmartSession = async (opts: {
     mode?: SmartSessionMode;
@@ -492,25 +532,51 @@ export function LearningPlanView({
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
         {/* Прогресс за сегодня */}
         <div
-          className="flex items-center gap-2.5 rounded-xl border p-3 sm:gap-3.5 sm:p-4"
+          className="flex flex-col justify-between rounded-xl border p-3 sm:p-4"
           style={{
             backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-color)',
+            borderColor:
+              activity.solvedToday >= activity.dailyGoal
+                ? 'var(--success-border)'
+                : goalEditorOpen
+                  ? 'var(--accent)'
+                  : 'var(--border-color)',
             boxShadow: 'var(--shadow-card)',
           }}
         >
-          <DailyProgressRing pct={activity.dailyProgressPct} />
-          <div className="min-w-0">
-            <div className="text-[11px] font-medium sm:text-xs" style={{ color: 'var(--text-muted)' }}>
-              Сегодня
-            </div>
-            <div className="font-mono-id mt-0.5 text-lg font-bold sm:text-xl">
-              {activity.solvedToday} / {activity.dailyGoal}
-            </div>
-            <div className="truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-              {activity.dailyProgressPct >= 100
-                ? 'Цель выполнена!'
-                : `${activity.dailyProgressPct}% цели`}
+          <div className="flex items-center justify-between gap-1">
+            <span className="truncate text-[11px] font-medium sm:text-xs" style={{ color: 'var(--text-muted)' }}>
+              Решено сегодня
+            </span>
+            <button
+              type="button"
+              onClick={handleOpenGoalEditor}
+              aria-expanded={goalEditorOpen}
+              className="shrink-0 text-[10px] font-semibold underline underline-offset-2 sm:text-[11px]"
+              style={{ color: 'var(--accent)' }}
+            >
+              Изменить
+            </button>
+          </div>
+          <div className="mt-1.5 flex items-center gap-2.5 sm:gap-3">
+            <DailyProgressRing pct={activity.dailyProgressPct} />
+            <div className="min-w-0">
+              <div className="font-mono-id text-lg font-bold sm:text-xl">
+                {activity.solvedToday} / {activity.dailyGoal}
+              </div>
+              {activity.solvedToday >= activity.dailyGoal ? (
+                <div
+                  className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-bold sm:text-[11px]"
+                  style={{ color: 'var(--success)' }}
+                >
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  <span className="truncate">Цель выполнена!</span>
+                </div>
+              ) : (
+                <div className="truncate text-[10px] sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                  {activity.dailyProgressPct}% цели
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -622,6 +688,119 @@ export function LearningPlanView({
           </div>
         </div>
       </div>
+
+      {/* Инлайн-редактор дневной цели (1–200 заданий в день) */}
+      {goalEditorOpen && (
+        <form
+          onSubmit={(e) => void handleSubmitDailyGoal(e)}
+          className="no-scroll-anchor space-y-3 rounded-xl border p-4"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--accent-border)',
+            boxShadow: 'var(--shadow-card)',
+          }}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold">Дневная цель (заданий в день)</h3>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                Выберите готовый темп или задайте любое число от {MIN_DAILY_GOAL} до {MAX_DAILY_GOAL}.
+              </p>
+            </div>
+            <span className="font-mono-id text-xs font-semibold" style={{ color: 'var(--accent)' }}>
+              Сейчас: {activity.dailyGoal} в день
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Готовые цели на день">
+            {DAILY_GOAL_PRESETS.map((preset) => {
+              const active = Number(goalInput.trim()) === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setGoalInput(String(preset));
+                    setGoalError(null);
+                  }}
+                  className="font-mono-id min-h-10 min-w-11 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors sm:min-h-8"
+                  style={{
+                    borderColor: active ? 'var(--accent)' : 'var(--border-color)',
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-page)',
+                    color: active ? 'var(--accent)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {preset}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <div className="min-w-0 flex-1 sm:max-w-56">
+              <label
+                htmlFor="plan-custom-daily-goal"
+                className="mb-1 block text-xs font-semibold"
+                style={{ color: 'var(--text-secondary)' }}
+              >
+                Своя цель ({MIN_DAILY_GOAL}–{MAX_DAILY_GOAL})
+              </label>
+              <input
+                id="plan-custom-daily-goal"
+                type="number"
+                inputMode="numeric"
+                min={MIN_DAILY_GOAL}
+                max={MAX_DAILY_GOAL}
+                step={1}
+                value={goalInput}
+                onChange={(e) => {
+                  setGoalInput(e.target.value);
+                  if (goalError) setGoalError(null);
+                }}
+                className="font-mono-id min-h-11 w-full rounded-lg border px-3 py-2 text-base font-semibold focus:outline-none sm:min-h-9 sm:text-sm"
+                style={{
+                  borderColor: goalError ? 'var(--danger)' : 'var(--border-strong)',
+                  backgroundColor: 'var(--bg-page)',
+                  color: 'var(--text-primary)',
+                }}
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                disabled={goalSaving}
+                className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-50 sm:min-h-9 sm:flex-initial"
+                style={{ backgroundColor: 'var(--accent)' }}
+              >
+                {goalSaving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>Сохранить</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setGoalEditorOpen(false);
+                  setGoalError(null);
+                }}
+                className="min-h-11 rounded-lg border px-3.5 py-2 text-xs font-semibold sm:min-h-9"
+                style={{
+                  borderColor: 'var(--border-color)',
+                  backgroundColor: 'var(--bg-subtle)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                Отмена
+              </button>
+            </div>
+          </div>
+
+          {goalError && (
+            <p className="text-xs font-medium" style={{ color: 'var(--danger)' }}>
+              {goalError}
+            </p>
+          )}
+        </form>
+      )}
 
       {/* Карточки запуска умных тренировок */}
       <div className="grid gap-4 lg:grid-cols-3">

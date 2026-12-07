@@ -477,7 +477,7 @@ export function BankExplorer({
       {/* Пагинация */}
       {totalPages > 1 && tasks.length > 0 && (
         <nav
-          className="flex items-center justify-center gap-2 pt-2"
+          className="flex items-center justify-center gap-2 pt-2 pb-4 md:pb-0"
           aria-label="Постраничная навигация"
         >
           <button

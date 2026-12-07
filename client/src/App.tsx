@@ -2,9 +2,11 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { evaluateLearningState } from '@shared/adaptiveEngine.js';
 import {
+  DAILY_GOAL_ERROR_MESSAGE,
   isWrongStatus,
   MAX_ATTEMPT_HISTORY,
   MAX_VARIANT_HISTORY,
+  parseValidDailyGoal,
   toDateKey,
 } from '@shared/progressMerge.js';
 import type {
@@ -53,7 +55,7 @@ import {
   usePwaInstall,
 } from './lib/pwa';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.2.1';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
@@ -490,9 +492,14 @@ export function App() {
       examDate: string | null;
       dailyGoal: number;
     }) => {
+      const validDailyGoal = parseValidDailyGoal(patch.dailyGoal);
+      if (validDailyGoal === null) {
+        throw new Error(DAILY_GOAL_ERROR_MESSAGE);
+      }
+      const cleanPatch = { ...patch, dailyGoal: validDailyGoal };
       const now = new Date().toISOString();
       if (userRef.current) {
-        const res = await updateProfileSettings(patch);
+        const res = await updateProfileSettings(cleanPatch);
         setUser(res.user);
         setServerAdaptive(res.adaptive);
         setProgress((prev) => ({
@@ -509,9 +516,9 @@ export function App() {
         setProgress((prev) => ({
           ...prev,
           preferences: {
-            targetScore: patch.targetScore,
-            examDate: patch.examDate,
-            dailyGoal: patch.dailyGoal,
+            targetScore: cleanPatch.targetScore,
+            examDate: cleanPatch.examDate,
+            dailyGoal: cleanPatch.dailyGoal,
           },
           updatedAt: now,
         }));
@@ -519,6 +526,39 @@ export function App() {
     },
     []
   );
+
+  const handleSaveDailyGoal = useCallback(async (nextGoal: number) => {
+    const validGoal = parseValidDailyGoal(nextGoal);
+    if (validGoal === null) {
+      throw new Error(DAILY_GOAL_ERROR_MESSAGE);
+    }
+    const now = new Date().toISOString();
+    if (userRef.current) {
+      const res = await updateProfileSettings({ dailyGoal: validGoal });
+      setUser(res.user);
+      setServerAdaptive(res.adaptive);
+      setProgress((prev) => ({
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          targetScore: res.user.targetScore,
+          examDate: res.user.examDate,
+          dailyGoal: res.user.dailyGoal,
+        },
+        updatedAt: now,
+      }));
+      setSyncStatus('synced');
+    } else {
+      setProgress((prev) => ({
+        ...prev,
+        preferences: {
+          ...prev.preferences,
+          dailyGoal: validGoal,
+        },
+        updatedAt: now,
+      }));
+    }
+  }, []);
 
   const handleTabChange = useCallback((nextTab: ActiveTab) => {
     if (activeTabRef.current !== nextTab && typeof window !== 'undefined') {
@@ -620,7 +660,7 @@ export function App() {
         onLogout={() => void handleLogout()}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-4 pb-24 sm:px-6 sm:pt-6 md:pb-10">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
         <InstallAppPrompt pwa={pwa} />
         {metaLoading ? (
           <div
@@ -671,6 +711,7 @@ export function App() {
                 onJumpToBank={handleJumpToBank}
                 onOpenSettings={() => setSettingsModalOpen(true)}
                 onOpenAuth={() => setAuthModalOpen(true)}
+                onSaveDailyGoal={handleSaveDailyGoal}
               />
             )}
 
