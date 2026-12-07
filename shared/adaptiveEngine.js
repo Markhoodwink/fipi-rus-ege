@@ -450,14 +450,59 @@ export function evaluateLearningState(rawProgress, options = {}) {
 
   // 3. Прогноз балла ЕГЭ и главные точки роста
   let projectedPrimaryFloat = 0;
+  let totalStudiedAttempts = 0;
+  let totalStudiedCorrect = 0;
+  let studiedWeightSum = 0;
   for (const m of masteryByNumber) {
     if (m.attempts > 0) {
       projectedPrimaryFloat += m.egePrimaryWeight * (m.masteryScore / 100);
+      totalStudiedAttempts += m.attempts;
+      totalStudiedCorrect += m.correct;
+      studiedWeightSum += m.egePrimaryWeight;
     }
   }
   const projectedPrimary = Math.round(Math.max(0, Math.min(50, projectedPrimaryFloat)));
   const projectedSecondary = primaryToTestScore(projectedPrimary);
   const gapToTarget = Math.max(0, targetScore - projectedSecondary);
+
+  const studiedNumbersCount = testedNumbersCount;
+  const forecastConfidence =
+    studiedNumbersCount === 0
+      ? 'none'
+      : studiedNumbersCount <= 4
+        ? 'low'
+        : studiedNumbersCount <= 14
+          ? 'medium'
+          : 'high';
+
+  const studiedAccuracyPct =
+    totalStudiedAttempts > 0 ? Math.round((totalStudiedCorrect / totalStudiedAttempts) * 100) : null;
+
+  const confirmedPrimaryScore = projectedPrimary;
+  const confirmedSecondaryScore = projectedSecondary;
+
+  let estimatedPrimaryScore = 0;
+  let estimatedSecondaryScore = 0;
+  if (studiedNumbersCount > 0) {
+    const priorRate = 0.62;
+    const priorStrength = 3;
+    const smoothedRate =
+      (totalStudiedCorrect + priorRate * priorStrength) / (totalStudiedAttempts + priorStrength);
+    const unstudiedWeight = Math.max(0, 50 - studiedWeightSum);
+    const estimatedPrimaryFloat = projectedPrimaryFloat + unstudiedWeight * smoothedRate;
+    estimatedPrimaryScore = Math.round(Math.max(0, Math.min(50, estimatedPrimaryFloat)));
+    estimatedSecondaryScore = primaryToTestScore(estimatedPrimaryScore);
+  }
+  const estimatedGapToTarget = Math.max(0, targetScore - estimatedSecondaryScore);
+
+  const forecastLabel =
+    forecastConfidence === 'none'
+      ? 'Решите несколько заданий или пройдите диагностику для расчёта прогноза'
+      : forecastConfidence === 'low'
+        ? `Предварительно по ${studiedNumbersCount} из 27 тем (точность ${studiedAccuracyPct ?? 0}%). Пройдите диагностику для точного прогноза`
+        : forecastConfidence === 'medium'
+          ? `Прогноз по ${studiedNumbersCount} из 27 тем (точность ${studiedAccuracyPct ?? 0}%) — точность оценки средняя`
+          : `Высокая точность прогноза (охвачено ${studiedNumbersCount} из 27 тем)`;
 
   const topScoreBoosters = masteryByNumber
     .filter((m) => m.statusTier !== 'mastered')
@@ -603,6 +648,15 @@ export function evaluateLearningState(rawProgress, options = {}) {
       examDate,
       daysUntilExam,
       topScoreBoosters,
+      studiedNumbersCount,
+      forecastConfidence,
+      studiedAccuracyPct,
+      confirmedPrimaryScore,
+      confirmedSecondaryScore,
+      estimatedPrimaryScore,
+      estimatedSecondaryScore,
+      estimatedGapToTarget,
+      forecastLabel,
     },
     activity,
     masteryByNumber,

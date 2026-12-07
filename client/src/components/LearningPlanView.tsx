@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Sparkles,
   Target,
@@ -37,6 +37,7 @@ import type {
 import { createSmartSession } from '../lib/api';
 import { TaskCard } from './TaskCard';
 import { ActivityHeatmap } from './ActivityHeatmap';
+import { QuickDrillLauncher } from './QuickDrillLauncher';
 
 interface LearningPlanViewProps {
   user: UserProfile | null;
@@ -61,6 +62,10 @@ interface LearningPlanViewProps {
   onOpenSettings: () => void;
   onOpenAuth: () => void;
   onSaveDailyGoal: (dailyGoal: number) => Promise<void>;
+  onStartBlitz: (mode: 'orthoepy' | 'paronyms') => void;
+  onOpenDictionaries: (tab?: 'orthoepy' | 'paronyms') => void;
+  pendingQuickDrill?: { egeNumber: number; count: number; seq: number } | null;
+  onConsumePendingQuickDrill?: () => void;
 }
 
 const DAILY_GOAL_PRESETS = [5, 10, 15, 20, 30, 50];
@@ -139,6 +144,10 @@ export function LearningPlanView({
   onOpenSettings,
   onOpenAuth,
   onSaveDailyGoal,
+  onStartBlitz,
+  onOpenDictionaries,
+  pendingQuickDrill,
+  onConsumePendingQuickDrill,
 }: LearningPlanViewProps) {
   const [session, setSession] = useState<SmartSessionResponse | null>(null);
   const [sessionIdx, setSessionIdx] = useState(0);
@@ -179,40 +188,54 @@ export function LearningPlanView({
     }
   };
 
-  const startSmartSession = async (opts: {
-    mode?: SmartSessionMode;
-    count?: number;
-    egeNumbers?: number[];
-    theme?: string;
-  }) => {
-    setLoadingSession(true);
-    setSessionError(null);
-    try {
-      const res = await createSmartSession({
-        mode: opts.mode || 'optimal',
-        count: opts.count || 12,
-        egeNumbers: opts.egeNumbers,
-        theme: opts.theme,
-        progress: user ? undefined : progress,
-        targetScore: user?.targetScore ?? progress.preferences?.targetScore,
-        dailyGoal: user?.dailyGoal ?? progress.preferences?.dailyGoal,
-      });
-      if (!res.items || res.items.length === 0) {
-        setSessionError('Не удалось подобрать задания для выбранного режима.');
-        return;
+  const startSmartSession = useCallback(
+    async (opts: {
+      mode?: SmartSessionMode;
+      count?: number;
+      egeNumbers?: number[];
+      theme?: string;
+    }) => {
+      setLoadingSession(true);
+      setSessionError(null);
+      try {
+        const res = await createSmartSession({
+          mode: opts.mode || 'optimal',
+          count: opts.count || 12,
+          egeNumbers: opts.egeNumbers,
+          theme: opts.theme,
+          progress: user ? undefined : progress,
+          targetScore: user?.targetScore ?? progress.preferences?.targetScore,
+          dailyGoal: user?.dailyGoal ?? progress.preferences?.dailyGoal,
+        });
+        if (!res.items || res.items.length === 0) {
+          setSessionError('Не удалось подобрать задания для выбранного режима.');
+          return;
+        }
+        setSession(res);
+        setSessionIdx(0);
+        setSessionOutcomes({});
+        setSessionFinished(false);
+      } catch (err) {
+        setSessionError(
+          err instanceof Error ? err.message : 'Не удалось сформировать умную тренировку.'
+        );
+      } finally {
+        setLoadingSession(false);
       }
-      setSession(res);
-      setSessionIdx(0);
-      setSessionOutcomes({});
-      setSessionFinished(false);
-    } catch (err) {
-      setSessionError(
-        err instanceof Error ? err.message : 'Не удалось сформировать умную тренировку.'
-      );
-    } finally {
-      setLoadingSession(false);
-    }
-  };
+    },
+    [user, progress]
+  );
+
+  useEffect(() => {
+    if (!pendingQuickDrill) return;
+    const { egeNumber, count } = pendingQuickDrill;
+    onConsumePendingQuickDrill?.();
+    void startSmartSession({
+      mode: 'weak_spots',
+      count,
+      egeNumbers: [egeNumber],
+    });
+  }, [pendingQuickDrill, onConsumePendingQuickDrill, startSmartSession]);
 
   // Активная интерактивная умная тренировка
   if (session) {
@@ -432,6 +455,7 @@ export function LearningPlanView({
                   onSelfCheck(fipiId, egeNumber, passed, { source: 'smart' });
                   setSessionOutcomes((prev) => ({ ...prev, [fipiId.toUpperCase()]: passed }));
                 }}
+                onOpenDictionary={(tab) => onOpenDictionaries(tab)}
                 defaultTextOpen={true}
               />
             )}
@@ -663,28 +687,66 @@ export function LearningPlanView({
               <Target className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" style={{ color: 'var(--accent)' }} />
               <span className="truncate">Прогноз ЕГЭ</span>
             </div>
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              title="Настроить целевой балл"
-              className="shrink-0 rounded p-1 hover:opacity-75"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex items-center gap-1">
+              {forecast.forecastConfidence !== 'none' && (
+                <span
+                  title={forecast.forecastLabel}
+                  className="rounded-full border px-1.5 py-0.5 text-[9px] font-bold sm:text-[10px]"
+                  style={{
+                    borderColor:
+                      forecast.forecastConfidence === 'high'
+                        ? 'var(--success-border)'
+                        : forecast.forecastConfidence === 'medium'
+                          ? 'var(--warning-border)'
+                          : 'var(--border-color)',
+                    backgroundColor:
+                      forecast.forecastConfidence === 'high'
+                        ? 'var(--success-soft)'
+                        : forecast.forecastConfidence === 'medium'
+                          ? 'var(--warning-soft)'
+                          : 'var(--bg-subtle)',
+                    color:
+                      forecast.forecastConfidence === 'high'
+                        ? 'var(--success)'
+                        : forecast.forecastConfidence === 'medium'
+                          ? 'var(--warning)'
+                          : 'var(--text-secondary)',
+                  }}
+                >
+                  {forecast.forecastConfidence === 'high'
+                    ? 'Точный'
+                    : forecast.forecastConfidence === 'medium'
+                      ? 'Средний'
+                      : 'Предв.'}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={onOpenSettings}
+                title="Настроить целевой балл"
+                className="shrink-0 rounded p-1 hover:opacity-75"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
           <div className="mt-1.5 flex items-baseline gap-1">
             <span className="font-mono-id text-xl font-bold sm:text-2xl" style={{ color: 'var(--accent)' }}>
-              ~{forecast.projectedSecondary}
+              ~{forecast.estimatedSecondaryScore}
             </span>
             <span className="font-mono-id text-xs font-semibold sm:text-sm" style={{ color: 'var(--text-muted)' }}>
               / {forecast.targetScore}
             </span>
           </div>
-          <div className="mt-0.5 text-[10px] leading-snug sm:text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-            {forecast.gapToTarget > 0
-              ? `До цели +${forecast.gapToTarget} б. • ${forecast.projectedPrimary}/50`
-              : `Цель ${forecast.targetScore} б. достигнута!`}
+          <div
+            title={forecast.forecastLabel}
+            className="mt-0.5 text-[10px] leading-snug sm:text-[11px]"
+            style={{ color: 'var(--text-secondary)' }}
+          >
+            {forecast.forecastConfidence === 'none'
+              ? 'Нет попыток · пройдите диагностику'
+              : `${forecast.studiedNumbersCount}/27 тем${forecast.studiedAccuracyPct !== null ? ` • ${forecast.studiedAccuracyPct}%` : ''} · база ${forecast.confirmedSecondaryScore} б.`}
           </div>
         </div>
       </div>
@@ -998,6 +1060,21 @@ export function LearningPlanView({
           <span>{sessionError}</span>
         </div>
       )}
+
+      {/* Быстрая тренировка по любому номеру №1–26 и блиц-карточки */}
+      <QuickDrillLauncher
+        masteryByNumber={masteryByNumber}
+        loading={loadingSession}
+        onStartQuickDrill={(num, count) =>
+          void startSmartSession({
+            mode: 'weak_spots',
+            count,
+            egeNumbers: [num],
+          })
+        }
+        onStartBlitz={onStartBlitz}
+        onOpenDictionaries={(tab) => onOpenDictionaries(tab)}
+      />
 
       {/* Что подтянуть в первую очередь */}
       <section

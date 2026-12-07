@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { Loader2, AlertCircle } from 'lucide-react';
+import { Loader2, AlertCircle, WifiOff } from 'lucide-react';
 import { evaluateLearningState } from '@shared/adaptiveEngine.js';
 import {
   DAILY_GOAL_ERROR_MESSAGE,
@@ -31,6 +31,11 @@ import {
   type IncrementalUpdatePayload,
 } from './lib/api';
 import {
+  enqueueOfflineAttempt,
+  flushOfflineAttempts,
+  getOfflineBankStatus,
+} from './lib/offlineBank';
+import {
   createDefaultProgress,
   hasPendingSync,
   loadProgress,
@@ -49,13 +54,15 @@ import { BankExplorer } from './components/BankExplorer';
 import { VariantBuilder } from './components/VariantBuilder';
 import { MistakesView } from './components/MistakesView';
 import { StatsDashboard } from './components/StatsDashboard';
+import { DictionariesModal } from './components/DictionariesModal';
+import { BlitzFlashcardSession } from './components/BlitzFlashcardSession';
 import {
   parseInitialTabFromSearch,
   syncThemeColorMeta,
   usePwaInstall,
 } from './lib/pwa';
 
-const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.4.0';
+const APP_VERSION = typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : '1.5.0';
 
 export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
@@ -74,6 +81,19 @@ export function App() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [dictionariesOpen, setDictionariesOpen] = useState(false);
+  const [dictionariesTab, setDictionariesTab] = useState<'orthoepy' | 'paronyms'>('orthoepy');
+  const [blitzMode, setBlitzMode] = useState<'orthoepy' | 'paronyms' | null>(null);
+  const [pendingQuickDrill, setPendingQuickDrill] = useState<{
+    egeNumber: number;
+    count: number;
+    seq: number;
+  } | null>(null);
+
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine !== false : true
+  );
+  const [offlineBankAvailable, setOfflineBankAvailable] = useState(false);
 
   const [jumpEgeNumbers, setJumpEgeNumbers] = useState<number[] | undefined>(undefined);
   const [jumpTheme, setJumpTheme] = useState<string | undefined>(undefined);
@@ -163,24 +183,45 @@ export function App() {
     };
   }, []);
 
+  // Проверка наличия локальной офлайн-базы и отслеживание статуса сети
+  useEffect(() => {
+    void getOfflineBankStatus()
+      .then((status) => setOfflineBankAvailable(status.available))
+      .catch(() => {});
+
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   // Автоматическая повторная синхронизация при восстановлении сети
   useEffect(() => {
-    const handleOnline = () => {
-      if (!userRef.current || !hasPendingSync()) return;
+    const handleOnline = async () => {
+      if (!userRef.current) return;
+      const hadPending = hasPendingSync();
       setSyncStatus('syncing');
-      syncProfileProgress(progressRef.current, true)
-        .then((res) => {
+      try {
+        await flushOfflineAttempts<IncrementalUpdatePayload>(async (payload) => {
+          await postProfileAttempt(payload);
+        });
+        if (hadPending) {
+          const res = await syncProfileProgress(progressRef.current, true);
           setProgress((prev) => ({
             ...res.progress,
             theme: prev.theme,
           }));
           setServerAdaptive(res.adaptive);
-          markPendingSync(false);
-          setSyncStatus('synced');
-        })
-        .catch(() => {
-          setSyncStatus('offline');
-        });
+        }
+        markPendingSync(false);
+        setSyncStatus('synced');
+      } catch {
+        setSyncStatus('offline');
+      }
     };
     window.addEventListener('online', handleOnline);
     return () => window.removeEventListener('online', handleOnline);
@@ -197,6 +238,7 @@ export function App() {
       })
       .catch(() => {
         markPendingSync(true);
+        void enqueueOfflineAttempt(payload);
         setSyncStatus('offline');
       });
   }, []);
@@ -560,6 +602,23 @@ export function App() {
     }
   }, []);
 
+  const handleOpenDictionaries = useCallback((tab: 'orthoepy' | 'paronyms' = 'orthoepy') => {
+    setDictionariesTab(tab);
+    setDictionariesOpen(true);
+  }, []);
+
+  const handleStartQuickDrill = useCallback((egeNumber: number, count: number) => {
+    setPendingQuickDrill({ egeNumber, count, seq: Date.now() });
+    setActiveTab('plan');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const handleConsumePendingQuickDrill = useCallback(() => {
+    setPendingQuickDrill(null);
+  }, []);
+
   const handleTabChange = useCallback((nextTab: ActiveTab) => {
     if (activeTabRef.current !== nextTab && typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'auto' });
@@ -657,10 +716,45 @@ export function App() {
         onInstallApp={() => void pwa.promptInstall()}
         onOpenAuth={() => setAuthModalOpen(true)}
         onOpenSettings={() => setSettingsModalOpen(true)}
+        onOpenDictionaries={() => handleOpenDictionaries('orthoepy')}
         onLogout={() => void handleLogout()}
       />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-3 pt-4 pb-28 sm:px-6 sm:pt-6 md:pb-10">
+        {!isOnline && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs"
+            style={{
+              borderColor: offlineBankAvailable ? 'var(--success-border)' : 'var(--warning-border)',
+              backgroundColor: offlineBankAvailable ? 'var(--success-soft)' : 'var(--warning-soft)',
+              color: offlineBankAvailable ? 'var(--success)' : 'var(--warning)',
+            }}
+          >
+            <div className="flex items-center gap-2">
+              <WifiOff className="h-4 w-4 shrink-0" />
+              <span>
+                {offlineBankAvailable
+                  ? 'Офлайн-режим: задания и проверка ответов работают из загруженной базы. Попытки синхронизируются при появлении сети.'
+                  : 'Нет подключения к сети. Чтобы решать все 2 090 заданий офлайн, скачайте базу в настройках профиля.'}
+              </span>
+            </div>
+            {!offlineBankAvailable && (
+              <button
+                type="button"
+                onClick={() => setSettingsModalOpen(true)}
+                className="shrink-0 rounded-lg border px-2.5 py-1 text-[11px] font-semibold"
+                style={{
+                  borderColor: 'var(--warning-border)',
+                  backgroundColor: 'var(--bg-surface)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                Открыть настройки
+              </button>
+            )}
+          </div>
+        )}
         <InstallAppPrompt pwa={pwa} />
         {metaLoading ? (
           <div
@@ -712,6 +806,10 @@ export function App() {
                 onOpenSettings={() => setSettingsModalOpen(true)}
                 onOpenAuth={() => setAuthModalOpen(true)}
                 onSaveDailyGoal={handleSaveDailyGoal}
+                onStartBlitz={(mode) => setBlitzMode(mode)}
+                onOpenDictionaries={handleOpenDictionaries}
+                pendingQuickDrill={pendingQuickDrill}
+                onConsumePendingQuickDrill={handleConsumePendingQuickDrill}
               />
             )}
 
@@ -719,6 +817,7 @@ export function App() {
               <BankExplorer
                 meta={meta}
                 progress={progress}
+                masteryByNumber={adaptive.masteryByNumber}
                 initialEgeNumbers={jumpEgeNumbers}
                 initialTheme={jumpTheme}
                 onClearInitialFilter={handleClearJump}
@@ -726,6 +825,9 @@ export function App() {
                 onSaveNote={handleSaveNote}
                 onRecordAttempt={handleRecordAttempt}
                 onSelfCheck={handleSelfCheck}
+                onStartQuickDrill={handleStartQuickDrill}
+                onStartBlitz={(mode) => setBlitzMode(mode)}
+                onOpenDictionaries={handleOpenDictionaries}
               />
             )}
 
@@ -738,6 +840,7 @@ export function App() {
                 onRecordAttempt={handleRecordAttempt}
                 onSelfCheck={handleSelfCheck}
                 onRecordVariant={handleRecordVariant}
+                onOpenDictionaries={handleOpenDictionaries}
               />
             )}
 
@@ -749,6 +852,7 @@ export function App() {
                 onRecordAttempt={handleRecordAttempt}
                 onSelfCheck={handleSelfCheck}
                 onGoToBank={() => handleTabChange('bank')}
+                onOpenDictionaries={handleOpenDictionaries}
               />
             )}
 
@@ -812,7 +916,36 @@ export function App() {
         progress={progress}
         onSaveSettings={handleSaveSettings}
         onImportProgress={handleImportProgress}
+        onOfflineStatusChange={setOfflineBankAvailable}
       />
+
+      <DictionariesModal
+        open={dictionariesOpen}
+        initialTab={dictionariesTab}
+        onClose={() => setDictionariesOpen(false)}
+        onStartBlitz={(mode) => {
+          setDictionariesOpen(false);
+          setBlitzMode(mode);
+        }}
+      />
+
+      {blitzMode && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/55 p-3 backdrop-blur-xs sm:items-center sm:p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Блиц-карточки"
+          onClick={() => setBlitzMode(null)}
+        >
+          <div className="w-full max-w-2xl" onClick={(e) => e.stopPropagation()}>
+            <BlitzFlashcardSession
+              mode={blitzMode}
+              onClose={() => setBlitzMode(null)}
+              onSwitchMode={(nextMode) => setBlitzMode(nextMode)}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

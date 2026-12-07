@@ -47,6 +47,7 @@ interface VariantBuilderProps {
     meta?: { source?: AttemptSource }
   ) => void;
   onRecordVariant: (variant: VariantHistoryItem) => void;
+  onOpenDictionaries?: (tab: 'orthoepy' | 'paronyms') => void;
 }
 
 export function VariantBuilder({
@@ -57,6 +58,7 @@ export function VariantBuilder({
   onRecordAttempt,
   onSelfCheck,
   onRecordVariant,
+  onOpenDictionaries,
 }: VariantBuilderProps) {
   const [setupMode, setSetupMode] = useState<'full' | 'custom'>('full');
   const [customNumbers, setCustomNumbers] = useState<number[]>([9, 10, 11, 12]);
@@ -853,6 +855,7 @@ export function VariantBuilder({
             setAnswers((prev) => ({ ...prev, [currentTask.fipiId]: val }))
           }
           examResult={results[currentTask.fipiId] || null}
+          onOpenDictionary={onOpenDictionaries}
           defaultTextOpen={true}
         />
       )}

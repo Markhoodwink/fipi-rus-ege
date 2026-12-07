@@ -24,6 +24,61 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
     res.json(taskStore.getMeta());
   });
 
+  router.get('/offline-bundle', (req, res) => {
+    const tasks = taskStore.tasks.map((t) => taskStore.toPublicTask(t));
+    const answers = {};
+    const answerIds = new Set();
+
+    for (const t of taskStore.tasks) {
+      answerIds.add(t.fipiId);
+    }
+    if (taskStore.answersDb?.answers) {
+      for (const id of Object.keys(taskStore.answersDb.answers)) {
+        answerIds.add(String(id).toUpperCase());
+      }
+    }
+    if (taskStore.verifiedAnswers) {
+      for (const id of Object.keys(taskStore.verifiedAnswers)) {
+        answerIds.add(String(id).toUpperCase());
+      }
+    }
+
+    for (const id of answerIds) {
+      const entry = taskStore.getCombinedAnswerEntry(id);
+      if (!entry) continue;
+      answers[id] = {
+        primaryAnswer: entry.primaryAnswer,
+        acceptedAnswers: entry.acceptedAnswers,
+        normalizedAnswers: entry.normalizedAnswers,
+        explanation: entry.explanation,
+        source: entry.source,
+        verifiedAt: entry.verifiedAt,
+      };
+    }
+
+    const meta = taskStore.getMeta();
+    const totalTasks = tasks.length;
+    const totalAnswers = Object.keys(answers).length;
+    const etag = `W/"${appVersion}-${totalTasks}-${totalAnswers}"`;
+
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'no-cache');
+
+    if (req.headers['if-none-match'] === etag) {
+      return res.status(304).end();
+    }
+
+    return res.json({
+      version: appVersion,
+      generatedAt: new Date().toISOString(),
+      totalTasks,
+      totalAnswers,
+      tasks,
+      answers,
+      meta,
+    });
+  });
+
   router.get('/tasks', (req, res) => {
     const result = taskStore.queryTasks({
       egeNumber: req.query.egeNumber,

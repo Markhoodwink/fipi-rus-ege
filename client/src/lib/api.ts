@@ -15,6 +15,48 @@ import type {
   VariantHistoryItem,
   VariantResponse,
 } from '../types';
+import {
+  checkAnswerOffline,
+  generateOfflineQuickDrill,
+  generateOfflineVariant,
+  getOfflineMeta,
+  getOfflineTaskById,
+  queryOfflineTasks,
+  revealAnswerOffline,
+} from './offlineBank';
+
+class ApiHttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function isBrowserOffline(): boolean {
+  return typeof navigator !== 'undefined' && navigator.onLine === false;
+}
+
+async function withOfflineFallback<T>(
+  onlineFn: () => Promise<T>,
+  offlineFn: () => Promise<T | null>
+): Promise<T> {
+  if (isBrowserOffline()) {
+    const offlineRes = await offlineFn().catch(() => null);
+    if (offlineRes !== null) return offlineRes;
+  }
+  try {
+    return await onlineFn();
+  } catch (err) {
+    // Для ошибок валидации (4xx, кроме 408) не подменяем ответ офлайн-кэшем
+    if (err instanceof ApiHttpError && err.status >= 400 && err.status < 500 && err.status !== 408) {
+      throw err;
+    }
+    const offlineRes = await offlineFn().catch(() => null);
+    if (offlineRes !== null) return offlineRes;
+    throw err;
+  }
+}
 
 function getApiBase(): string {
   const base = import.meta.env.BASE_URL || '/';
@@ -48,13 +90,16 @@ async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
     } catch {
       // оставляем текст по умолчанию
     }
-    throw new Error(msg);
+    throw new ApiHttpError(res.status, msg);
   }
   return (await res.json()) as T;
 }
 
 export async function fetchMeta(): Promise<MetaResponse> {
-  return fetchJson<MetaResponse>(`${getApiBase()}/meta`);
+  return withOfflineFallback(
+    () => fetchJson<MetaResponse>(`${getApiBase()}/meta`),
+    () => getOfflineMeta()
+  );
 }
 
 export interface FetchTasksQuery {
@@ -83,27 +128,41 @@ export async function fetchTasks(query: FetchTasksQuery): Promise<TasksResponse>
   if (query.page !== undefined) params.set('page', String(query.page));
   if (query.limit !== undefined) params.set('limit', String(query.limit));
 
-  return fetchJson<TasksResponse>(`${getApiBase()}/tasks?${params.toString()}`);
+  return withOfflineFallback(
+    () => fetchJson<TasksResponse>(`${getApiBase()}/tasks?${params.toString()}`),
+    () => queryOfflineTasks(query)
+  );
 }
 
 export async function fetchTaskById(fipiId: string): Promise<FipiTask> {
-  return fetchJson<FipiTask>(`${getApiBase()}/tasks/${encodeURIComponent(fipiId)}`);
+  return withOfflineFallback(
+    () => fetchJson<FipiTask>(`${getApiBase()}/tasks/${encodeURIComponent(fipiId)}`),
+    () => getOfflineTaskById(fipiId)
+  );
 }
 
 export async function checkAnswer(
   fipiId: string,
   answer: string
 ): Promise<CheckAnswerResponse> {
-  return fetchJson<CheckAnswerResponse>(`${getApiBase()}/check-answer`, {
-    method: 'POST',
-    body: JSON.stringify({ fipiId, answer }),
-  });
+  return withOfflineFallback(
+    () =>
+      fetchJson<CheckAnswerResponse>(`${getApiBase()}/check-answer`, {
+        method: 'POST',
+        body: JSON.stringify({ fipiId, answer }),
+      }),
+    () => checkAnswerOffline(fipiId, answer)
+  );
 }
 
 export async function revealCachedAnswer(fipiId: string): Promise<RevealCacheResponse> {
-  return fetchJson<RevealCacheResponse>(
-    `${getApiBase()}/tasks/${encodeURIComponent(fipiId)}/reveal-cache`,
-    { method: 'POST' }
+  return withOfflineFallback(
+    () =>
+      fetchJson<RevealCacheResponse>(
+        `${getApiBase()}/tasks/${encodeURIComponent(fipiId)}/reveal-cache`,
+        { method: 'POST' }
+      ),
+    () => revealAnswerOffline(fipiId)
   );
 }
 
@@ -114,10 +173,14 @@ export async function generateVariant(options: {
   excludeIds?: string[];
   seed?: number;
 }): Promise<VariantResponse> {
-  return fetchJson<VariantResponse>(`${getApiBase()}/variant/generate`, {
-    method: 'POST',
-    body: JSON.stringify(options),
-  });
+  return withOfflineFallback(
+    () =>
+      fetchJson<VariantResponse>(`${getApiBase()}/variant/generate`, {
+        method: 'POST',
+        body: JSON.stringify(options),
+      }),
+    () => generateOfflineVariant(options)
+  );
 }
 
 // --- Авторизация и профили ---
@@ -239,8 +302,12 @@ export async function createSmartSession(options: {
   targetScore?: number;
   dailyGoal?: number;
 }): Promise<SmartSessionResponse> {
-  return fetchJson<SmartSessionResponse>(`${getApiBase()}/profile/smart-session`, {
-    method: 'POST',
-    body: JSON.stringify(options),
-  });
+  return withOfflineFallback(
+    () =>
+      fetchJson<SmartSessionResponse>(`${getApiBase()}/profile/smart-session`, {
+        method: 'POST',
+        body: JSON.stringify(options),
+      }),
+    () => generateOfflineQuickDrill(options)
+  );
 }

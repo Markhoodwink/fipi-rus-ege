@@ -1,9 +1,10 @@
-const CACHE_NAME = 'fipi-rus-ege-v1.4.0';
-const API_CACHE_NAME = 'fipi-rus-ege-api-v1.4.0';
+const CACHE_NAME = 'fipi-rus-ege-v1.5.0';
+const API_CACHE_NAME = 'fipi-rus-ege-api-v1.5.0';
 const VALID_CACHES = new Set([CACHE_NAME, API_CACHE_NAME]);
 
 const APP_SHELL_URLS = [
   '/',
+  '/index.html',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
@@ -192,8 +193,10 @@ async function networkFirstNavigation(request) {
     }
     return response;
   } catch {
-    const cachedRoot = await cache.match('/');
+    const cachedRoot = await cache.match('/', { ignoreSearch: true });
     if (cachedRoot) return cachedRoot;
+    const cachedIndex = await cache.match('/index.html', { ignoreSearch: true });
+    if (cachedIndex) return cachedIndex;
     return new Response(OFFLINE_HTML, {
       status: 200,
       headers: { 'Content-Type': 'text/html; charset=utf-8' },

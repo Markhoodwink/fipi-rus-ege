@@ -258,4 +258,187 @@ describe('adaptiveEngine — оценка владения, прогноз ба�
     expect(pickedIds.has('T09_2')).toBe(false);
     expect(pickedIds.has('T09_3')).toBe(false);
   });
+
+  describe('умный прогноз балла ЕГЭ (Smart EGE Score Forecast)', () => {
+    it('возвращает forecastConfidence="none" и нулевые оценки при отсутствии попыток', () => {
+      const state = evaluateLearningState({}, { now: NOW, targetScore: 85 });
+
+      expect(state.forecast.studiedNumbersCount).toBe(0);
+      expect(state.forecast.forecastConfidence).toBe('none');
+      expect(state.forecast.studiedAccuracyPct).toBeNull();
+      expect(state.forecast.confirmedPrimaryScore).toBe(0);
+      expect(state.forecast.confirmedSecondaryScore).toBe(0);
+      expect(state.forecast.estimatedPrimaryScore).toBe(0);
+      expect(state.forecast.estimatedSecondaryScore).toBe(0);
+      expect(state.forecast.estimatedGapToTarget).toBe(85);
+      expect(state.forecast.forecastLabel).toBe(
+        'Решите несколько заданий или пройдите диагностику для расчёта прогноза'
+      );
+    });
+
+    it('применяет байесовское сглаживание при 1 случайном верном ответе (не обещает 100 баллов)', () => {
+      const progress = {
+        schemaVersion: 2,
+        tasks: {
+          T09_1: { fipiId: 'T09_1', egeNumber: 9, status: 'correct', updatedAt: '2026-12-06T12:00:00.000Z' },
+        },
+        attemptHistory: [
+          {
+            fipiId: 'T09_1',
+            egeNumber: 9,
+            kesCodes: ['3.9'],
+            themes: ['3.9 Корни'],
+            correct: true,
+            timestamp: '2026-12-06T12:00:00.000Z',
+            source: 'bank',
+          },
+        ],
+      };
+
+      const state = evaluateLearningState(progress, { now: NOW, targetScore: 85 });
+
+      expect(state.forecast.studiedNumbersCount).toBe(1);
+      expect(state.forecast.forecastConfidence).toBe('low');
+      expect(state.forecast.studiedAccuracyPct).toBe(100);
+      expect(state.forecast.confirmedPrimaryScore).toBe(state.forecast.projectedPrimary);
+      expect(state.forecast.confirmedSecondaryScore).toBe(state.forecast.projectedSecondary);
+      expect(state.forecast.estimatedSecondaryScore).toBeGreaterThan(50);
+      expect(state.forecast.estimatedSecondaryScore).toBeLessThan(85);
+      expect(state.forecast.forecastLabel).toContain('1 из 27');
+      expect(state.forecast.forecastLabel).toContain('100%');
+    });
+
+    it('выдаёт реалистичный прогноз для 2 тем с точностью 80% (№9 и №10, 4/5 каждая)', () => {
+      const tasks = {};
+      const attemptHistory = [];
+      for (const num of [9, 10]) {
+        for (let k = 1; k <= 5; k++) {
+          const id = `T${num}_${k}`;
+          const isCorrect = k <= 4;
+          tasks[id] = {
+            fipiId: id,
+            egeNumber: num,
+            status: isCorrect ? 'correct' : 'wrong',
+            updatedAt: `2026-12-06T10:0${k}:00.000Z`,
+          };
+          attemptHistory.push({
+            fipiId: id,
+            egeNumber: num,
+            kesCodes: [`3.${num}`],
+            themes: [`3.${num} Тема`],
+            correct: isCorrect,
+            timestamp: `2026-12-06T10:0${k}:00.000Z`,
+            source: 'bank',
+          });
+        }
+      }
+
+      const state = evaluateLearningState(
+        { schemaVersion: 2, tasks, attemptHistory },
+        { now: NOW, targetScore: 85 }
+      );
+
+      expect(state.forecast.studiedNumbersCount).toBe(2);
+      expect(state.forecast.forecastConfidence).toBe('low');
+      expect(state.forecast.studiedAccuracyPct).toBe(80);
+      expect(state.forecast.confirmedPrimaryScore).toBe(state.forecast.projectedPrimary);
+      expect(state.forecast.confirmedPrimaryScore).toBeGreaterThanOrEqual(1);
+      expect(state.forecast.confirmedPrimaryScore).toBeLessThanOrEqual(2);
+      expect(state.forecast.estimatedSecondaryScore).toBeGreaterThanOrEqual(70);
+      expect(state.forecast.estimatedSecondaryScore).toBeLessThanOrEqual(85);
+      expect(state.forecast.estimatedGapToTarget).toBe(
+        Math.max(0, 85 - state.forecast.estimatedSecondaryScore)
+      );
+      expect(state.forecast.forecastLabel).toContain('2 из 27');
+      expect(state.forecast.forecastLabel).toContain('80%');
+    });
+
+    it('возвращает forecastConfidence="medium" при изучении от 5 до 14 тем (7 тем)', () => {
+      const tasks = {};
+      const attemptHistory = [];
+      for (let num = 1; num <= 7; num++) {
+        const id = `M${num}_1`;
+        tasks[id] = { fipiId: id, egeNumber: num, status: 'correct', updatedAt: '2026-12-06T12:00:00.000Z' };
+        attemptHistory.push({
+          fipiId: id,
+          egeNumber: num,
+          kesCodes: [],
+          themes: [],
+          correct: true,
+          timestamp: '2026-12-06T12:00:00.000Z',
+          source: 'bank',
+        });
+      }
+
+      const state = evaluateLearningState(
+        { schemaVersion: 2, tasks, attemptHistory },
+        { now: NOW, targetScore: 90 }
+      );
+
+      expect(state.forecast.studiedNumbersCount).toBe(7);
+      expect(state.forecast.forecastConfidence).toBe('medium');
+      expect(state.forecast.studiedAccuracyPct).toBe(100);
+      expect(state.forecast.forecastLabel).toContain('7 из 27');
+      expect(state.forecast.forecastLabel).toContain('средняя');
+    });
+
+    it('возвращает forecastConfidence="high" при 15+ темах и сходится к 50/100 при полном освоении всех 27 тем', () => {
+      const tasks16 = {};
+      const history16 = [];
+      for (let num = 1; num <= 16; num++) {
+        const id = `H${num}_1`;
+        tasks16[id] = { fipiId: id, egeNumber: num, status: 'correct', updatedAt: '2026-12-06T12:00:00.000Z' };
+        history16.push({
+          fipiId: id,
+          egeNumber: num,
+          kesCodes: [],
+          themes: [],
+          correct: true,
+          timestamp: '2026-12-06T12:00:00.000Z',
+          source: 'bank',
+        });
+      }
+
+      const state16 = evaluateLearningState(
+        { schemaVersion: 2, tasks: tasks16, attemptHistory: history16 },
+        { now: NOW }
+      );
+      expect(state16.forecast.studiedNumbersCount).toBe(16);
+      expect(state16.forecast.forecastConfidence).toBe('high');
+      expect(state16.forecast.forecastLabel).toContain('16 из 27');
+
+      // Все 27 тем полностью освоены (5/5 на каждую) -> 50/100
+      const tasksAll = {};
+      const historyAll = [];
+      for (let num = 1; num <= 27; num++) {
+        for (let k = 1; k <= 5; k++) {
+          const id = `ALL_${num}_${k}`;
+          tasksAll[id] = { fipiId: id, egeNumber: num, status: 'correct', updatedAt: '2026-12-06T12:00:00.000Z' };
+          historyAll.push({
+            fipiId: id,
+            egeNumber: num,
+            kesCodes: [],
+            themes: [],
+            correct: true,
+            timestamp: '2026-12-06T12:00:00.000Z',
+            source: 'bank',
+          });
+        }
+      }
+
+      const stateAll = evaluateLearningState(
+        { schemaVersion: 2, tasks: tasksAll, attemptHistory: historyAll },
+        { now: NOW, targetScore: 95 }
+      );
+      expect(stateAll.forecast.studiedNumbersCount).toBe(27);
+      expect(stateAll.forecast.forecastConfidence).toBe('high');
+      expect(stateAll.forecast.studiedAccuracyPct).toBe(100);
+      expect(stateAll.forecast.confirmedPrimaryScore).toBe(50);
+      expect(stateAll.forecast.confirmedSecondaryScore).toBe(100);
+      expect(stateAll.forecast.estimatedPrimaryScore).toBe(50);
+      expect(stateAll.forecast.estimatedSecondaryScore).toBe(100);
+      expect(stateAll.forecast.estimatedGapToTarget).toBe(0);
+      expect(stateAll.forecast.forecastLabel).toContain('27 из 27');
+    });
+  });
 });

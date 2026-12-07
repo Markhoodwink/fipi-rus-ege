@@ -10,6 +10,7 @@ import type {
 } from '@shared/progressMerge.js';
 import type {
   AdaptiveLearningSummary,
+  EgeMasteryItem,
   SmartSessionMode,
   StatusTier,
 } from '@shared/adaptiveEngine.js';
@@ -19,6 +20,7 @@ export type {
   AttemptHistoryEvent,
   AttemptSource,
   DailyActivityEntry,
+  EgeMasteryItem,
   ProgressPreferences,
   SmartSessionMode,
   StatusTier,
@@ -110,7 +112,7 @@ export interface TasksResponse {
 
 export interface CheckAnswerResponse {
   correct: boolean | null;
-  source: 'fipi_live' | 'cache' | 'self_check' | 'unavailable' | 'validation';
+  source: 'fipi_live' | 'cache' | 'offline_cache' | 'self_check' | 'unavailable' | 'validation';
   normalizedAnswer?: string;
   hasCachedAnswer?: boolean;
   hasVerifiedAnswer?: boolean;

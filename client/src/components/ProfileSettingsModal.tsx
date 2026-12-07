@@ -8,6 +8,7 @@ import {
 } from '@shared/progressMerge.js';
 import type { UserProfile, UserProgressStore } from '../types';
 import { exportProgressJson, parseImportedProgress } from '../lib/storage';
+import { OfflineManagerCard } from './OfflineManagerCard';
 
 interface ProfileSettingsModalProps {
   open: boolean;
@@ -21,6 +22,7 @@ interface ProfileSettingsModalProps {
     dailyGoal: number;
   }) => Promise<void>;
   onImportProgress: (data: UserProgressStore) => void;
+  onOfflineStatusChange?: (available: boolean) => void;
 }
 
 const SCORE_PRESETS = [70, 80, 90, 100];
@@ -33,6 +35,7 @@ export function ProfileSettingsModal({
   progress,
   onSaveSettings,
   onImportProgress,
+  onOfflineStatusChange,
 }: ProfileSettingsModalProps) {
   const [displayName, setDisplayName] = useState(user?.displayName || '');
   const [targetScore, setTargetScore] = useState(
@@ -349,6 +352,11 @@ export function ProfileSettingsModal({
                     : 'Выбранная дата уже прошла.'}
               </p>
             )}
+          </div>
+
+          {/* Офлайн-база заданий и ответов */}
+          <div className="border-t pt-4" style={{ borderColor: 'var(--border-color)' }}>
+            <OfflineManagerCard onStatusChange={onOfflineStatusChange} />
           </div>
 
           {/* Резервное копирование JSON */}

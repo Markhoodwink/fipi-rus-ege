@@ -1,5 +1,7 @@
 export type StatusTier = 'critical' | 'needs_work' | 'untested' | 'mastered';
 
+export type ForecastConfidence = 'none' | 'low' | 'medium' | 'high';
+
 export const STATUS_TIER_LABELS: Record<StatusTier, string>;
 
 export interface EgeMasteryItem {
@@ -111,6 +113,15 @@ export interface AdaptiveLearningSummary {
     examDate: string | null;
     daysUntilExam: number | null;
     topScoreBoosters: ScoreBooster[];
+    studiedNumbersCount: number;
+    forecastConfidence: ForecastConfidence;
+    studiedAccuracyPct: number | null;
+    confirmedPrimaryScore: number;
+    confirmedSecondaryScore: number;
+    estimatedPrimaryScore: number;
+    estimatedSecondaryScore: number;
+    estimatedGapToTarget: number;
+    forecastLabel: string;
   };
   activity: ActivitySummary;
   masteryByNumber: EgeMasteryItem[];

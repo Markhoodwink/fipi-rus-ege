@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Inbox, RefreshCw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Inbox, RefreshCw, Zap } from 'lucide-react';
 import type {
   AttemptSource,
+  EgeMasteryItem,
   FipiTask,
   MetaResponse,
   SortMode,
@@ -16,11 +17,13 @@ import {
 } from '../lib/taskListStability';
 import { EgeNumberStrip } from './EgeNumberStrip';
 import { FilterPanel } from './FilterPanel';
+import { QuickDrillLauncher } from './QuickDrillLauncher';
 import { TaskCard } from './TaskCard';
 
 interface BankExplorerProps {
   meta: MetaResponse;
   progress: UserProgressStore;
+  masteryByNumber?: EgeMasteryItem[];
   initialEgeNumbers?: number[];
   initialTheme?: string;
   onClearInitialFilter?: () => void;
@@ -39,11 +42,15 @@ interface BankExplorerProps {
     passed: boolean,
     meta?: { source?: AttemptSource }
   ) => void;
+  onStartQuickDrill?: (egeNumber: number, count: number) => void;
+  onStartBlitz?: (mode: 'orthoepy' | 'paronyms') => void;
+  onOpenDictionaries?: (tab: 'orthoepy' | 'paronyms') => void;
 }
 
 export function BankExplorer({
   meta,
   progress,
+  masteryByNumber,
   initialEgeNumbers,
   initialTheme,
   onClearInitialFilter,
@@ -51,6 +58,9 @@ export function BankExplorer({
   onSaveNote,
   onRecordAttempt,
   onSelfCheck,
+  onStartQuickDrill,
+  onStartBlitz,
+  onOpenDictionaries,
 }: BankExplorerProps) {
   const [selectedNumbers, setSelectedNumbers] = useState<number[]>(initialEgeNumbers || []);
   const [selectedTheme, setSelectedTheme] = useState(initialTheme || '');
@@ -63,6 +73,7 @@ export function BankExplorer({
   const [viewMode, setViewMode] = useState<'list' | 'focus'>('list');
   const [page, setPage] = useState(1);
   const [focusIdx, setFocusIdx] = useState(0);
+  const [quickOpen, setQuickOpen] = useState(false);
 
   const [tasks, setTasks] = useState<FipiTask[]>([]);
   const [total, setTotal] = useState(0);
@@ -303,6 +314,22 @@ export function BankExplorer({
               <span>Обновить список</span>
             </button>
           )}
+          {onStartQuickDrill && onStartBlitz && (
+            <button
+              type="button"
+              onClick={() => setQuickOpen((v) => !v)}
+              aria-expanded={quickOpen}
+              className="inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-85"
+              style={{
+                borderColor: quickOpen ? 'var(--accent)' : 'var(--accent-border)',
+                backgroundColor: quickOpen ? 'var(--accent)' : 'var(--accent-soft)',
+                color: quickOpen ? '#FFFFFF' : 'var(--accent)',
+              }}
+            >
+              <Zap className="h-3 w-3" />
+              <span>Быстро</span>
+            </button>
+          )}
         </div>
         {viewMode === 'focus' && tasks.length > 0 && (
           <span className="hidden md:inline" style={{ color: 'var(--text-muted)' }}>
@@ -310,6 +337,22 @@ export function BankExplorer({
           </span>
         )}
       </div>
+
+      {quickOpen && onStartQuickDrill && onStartBlitz && (
+        <QuickDrillLauncher
+          compact
+          masteryByNumber={masteryByNumber}
+          onStartQuickDrill={(num, count) => {
+            setQuickOpen(false);
+            onStartQuickDrill(num, count);
+          }}
+          onStartBlitz={(mode) => {
+            setQuickOpen(false);
+            onStartBlitz(mode);
+          }}
+          onOpenDictionaries={onOpenDictionaries}
+        />
+      )}
 
       {/* Содержимое */}
       {loading ? (
@@ -410,6 +453,7 @@ export function BankExplorer({
             onSaveNote={onSaveNote}
             onRecordAttempt={onRecordAttempt}
             onSelfCheck={onSelfCheck}
+            onOpenDictionary={onOpenDictionaries}
             defaultTextOpen={true}
           />
 
@@ -469,6 +513,7 @@ export function BankExplorer({
               onSaveNote={onSaveNote}
               onRecordAttempt={onRecordAttempt}
               onSelfCheck={onSelfCheck}
+              onOpenDictionary={onOpenDictionaries}
             />
           ))}
         </div>

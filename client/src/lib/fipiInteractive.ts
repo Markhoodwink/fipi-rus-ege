@@ -475,7 +475,7 @@ export function detectInteractiveMode(task: InteractiveTaskInput | null | undefi
         digits: inlineDigits,
         words: [],
         hint: isSentencePick
-          ? 'Нажимайте на номера (1), (2)... прямо в тексте или на цифры ниже'
+          ? 'Нажимайте на номера (1), (2)... прямо в тексте — ответ соберётся сам'
           : 'Нажимайте на цифры (1), (2)... прямо в тексте — ответ соберётся сам',
       };
     }
@@ -501,7 +501,7 @@ export function detectInteractiveMode(task: InteractiveTaskInput | null | undefi
         mode: 'digit_rows',
         digits: rowDigits,
         words: [],
-        hint: 'Нажимайте на строки или цифры — ответ соберётся сам',
+        hint: 'Нажимайте на строки выше — цифры соберутся сами',
       };
     }
   }
@@ -520,12 +520,28 @@ export function detectInteractiveMode(task: InteractiveTaskInput | null | undefi
         mode: 'word_list',
         digits: [],
         words,
-        hint: 'Нажмите на нужное слово — оно сразу подставится в ответ',
+        hint: 'Нажмите прямо на нужное слово выше',
       };
     }
   }
 
   return EMPTY_ANALYSIS;
+}
+
+/**
+ * Определяет, нужно ли показывать резервную панель цифр под условием задания.
+ * Не отображается, если цели уже кликабельны прямо в HTML (`word_list`, `digit_rows`, `inline_markers`)
+ * или если у задания есть встроенные карточки вариантов (`hasNativeOptions`).
+ */
+export function shouldRenderFallbackDigitBar(
+  analysis: InteractiveAnalysis,
+  hasNativeOptions: boolean,
+  fallbackDigits?: number[]
+): boolean {
+  if (analysis.mode !== 'none' || hasNativeOptions) {
+    return false;
+  }
+  return Boolean(fallbackDigits && fallbackDigits.length > 0);
 }
 
 function replaceInlineMarkersInHtml(

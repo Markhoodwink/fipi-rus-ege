@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
+import { QuickAnswerSelector } from '../client/src/components/QuickAnswerSelector';
 import {
   detectInteractiveMode,
   enhanceTaskHtml,
   normalizeFipiTableHtml,
   normalizeWordOptionValue,
   parseSelectedDigits,
+  shouldRenderFallbackDigitBar,
   toggleDigitInAnswer,
   toggleWordInAnswer,
 } from '../client/src/lib/fipiInteractive';
@@ -268,5 +272,170 @@ describe('fipiInteractive — быстрый выбор ответов и нор
         expect(res.digits.length).toBeGreaterThanOrEqual(2);
       }
     }
+  });
+
+  it('возвращает лаконичные подсказки для прямого клика без упоминания дублирующих кнопок', () => {
+    const inlineDigits = detectInteractiveMode({
+      egeNumber: 17,
+      answerType: 'short',
+      html: `<p>Укажите все цифры, на месте которых должны стоять запятые.</p><p>Солнце (1) взойдя (2) осветило лес.</p>`,
+    });
+    expect(inlineDigits.hint).toBe('Нажимайте на цифры (1), (2)... прямо в тексте — ответ соберётся сам');
+
+    const inlineSentences = detectInteractiveMode({
+      egeNumber: 21,
+      answerType: 'short',
+      html: `<p>Найдите предложения, в которых тире ставится в соответствии с одним правилом. Запишите номера этих предложений.</p><p>(1)Первое — тире. (2)Второе — тоже.</p>`,
+    });
+    expect(inlineSentences.hint).toBe(
+      'Нажимайте на номера (1), (2)... прямо в тексте — ответ соберётся сам'
+    );
+
+    const digitRows = detectInteractiveMode({
+      egeNumber: 9,
+      answerType: 'short',
+      html: `<p>Укажите варианты ответов. Запишите номера ответов.</p><p>1) слово</p><p>2) слово</p>`,
+    });
+    expect(digitRows.hint).toBe('Нажимайте на строки выше — цифры соберутся сами');
+
+    const wordList = detectInteractiveMode({
+      egeNumber: 4,
+      answerType: 'short',
+      html: `<p>Выпишите это слово.</p><table><tbody><tr><td>полилА</td></tr><tr><td>нАчавший</td></tr></tbody></table>`,
+    });
+    expect(wordList.hint).toBe('Нажмите прямо на нужное слово выше');
+  });
+
+  it('shouldRenderFallbackDigitBar возвращает true только при mode === none, !hasNativeOptions и наличии fallbackDigits', () => {
+    const wordAnalysis = detectInteractiveMode({
+      egeNumber: 4,
+      answerType: 'short',
+      html: `<p>Выпишите это слово.</p><table><tbody><tr><td>полилА</td></tr><tr><td>нАчавший</td></tr></tbody></table>`,
+    });
+    expect(shouldRenderFallbackDigitBar(wordAnalysis, false, [1, 2])).toBe(false);
+
+    const rowsAnalysis = detectInteractiveMode({
+      egeNumber: 9,
+      answerType: 'short',
+      html: `<p>Укажите варианты ответов.</p><p>1) а</p><p>2) б</p>`,
+    });
+    expect(shouldRenderFallbackDigitBar(rowsAnalysis, false, [1, 2])).toBe(false);
+
+    const inlineAnalysis = detectInteractiveMode({
+      egeNumber: 15,
+      answerType: 'short',
+      html: `<p>Укажите все цифры.</p><p>сло(1)о и (2)о</p>`,
+    });
+    expect(shouldRenderFallbackDigitBar(inlineAnalysis, false, [1, 2])).toBe(false);
+
+    const noneAnalysis = detectInteractiveMode({
+      egeNumber: 22,
+      answerType: 'short',
+      html: `<p>Укажите номера предложений из текста, в которых используется метафора.</p>`,
+    });
+    expect(noneAnalysis.mode).toBe('none');
+    expect(shouldRenderFallbackDigitBar(noneAnalysis, true, [1, 2, 3])).toBe(false);
+    expect(shouldRenderFallbackDigitBar(noneAnalysis, false, [])).toBe(false);
+    expect(shouldRenderFallbackDigitBar(noneAnalysis, false, undefined)).toBe(false);
+    expect(shouldRenderFallbackDigitBar(noneAnalysis, false, [1, 2, 3, 4])).toBe(true);
+  });
+
+  it('QuickAnswerSelector не рендерит дублирующие кнопки слов и цифр для word_list, digit_rows, inline_markers и native choice', () => {
+    const noop = () => {};
+
+    const wordAnalysis = detectInteractiveMode({
+      egeNumber: 4,
+      answerType: 'short',
+      html: `<p>Выпишите это слово.</p><table><tbody><tr><td>полилА</td></tr><tr><td>нАчавший</td></tr></tbody></table>`,
+    });
+    const wordHtml = renderToStaticMarkup(
+      createElement(QuickAnswerSelector, {
+        analysis: wordAnalysis,
+        choiceDigits: [],
+        answerInput: '',
+        onToggleDigit: noop,
+        onToggleWord: noop,
+        onClear: noop,
+      })
+    );
+    expect(wordHtml).toContain('Нажмите прямо на нужное слово выше');
+    expect(wordHtml).not.toContain('полилА');
+    expect(wordHtml).not.toContain('нАчавший');
+    expect(wordHtml).not.toContain('Очистить');
+    expect(wordHtml).not.toContain('Быстрый выбор');
+
+    const rowsAnalysis = detectInteractiveMode({
+      egeNumber: 9,
+      answerType: 'short',
+      html: `<p>Укажите варианты ответов.</p><p>1) а</p><p>2) б</p>`,
+    });
+    const rowsHtml = renderToStaticMarkup(
+      createElement(QuickAnswerSelector, {
+        analysis: rowsAnalysis,
+        choiceDigits: [],
+        answerInput: '1',
+        onToggleDigit: noop,
+        onToggleWord: noop,
+        onClear: noop,
+      })
+    );
+    expect(rowsHtml).toContain('Нажимайте на строки выше — цифры соберутся сами');
+    expect(rowsHtml).toContain('Очистить');
+    expect(rowsHtml).not.toContain('Быстрый выбор цифр ответа');
+
+    const inlineAnalysis = detectInteractiveMode({
+      egeNumber: 17,
+      answerType: 'short',
+      html: `<p>Укажите все цифры.</p><p>Текст (1) и (2).</p>`,
+    });
+    const inlineHtml = renderToStaticMarkup(
+      createElement(QuickAnswerSelector, {
+        analysis: inlineAnalysis,
+        choiceDigits: [],
+        answerInput: '2',
+        onToggleDigit: noop,
+        onToggleWord: noop,
+        onClear: noop,
+      })
+    );
+    expect(inlineHtml).toContain('Нажимайте на цифры (1), (2)... прямо в тексте — ответ соберётся сам');
+    expect(inlineHtml).not.toContain('Быстрый выбор цифр ответа');
+
+    const nativeChoiceAnalysis = detectInteractiveMode({
+      egeNumber: 9,
+      answerType: 'choice',
+      html: `<p>Укажите варианты ответов.</p>`,
+      options: [
+        { number: 1, html: '<p>вар 1</p>' },
+        { number: 2, html: '<p>вар 2</p>' },
+      ],
+    });
+    const nativeChoiceHtml = renderToStaticMarkup(
+      createElement(QuickAnswerSelector, {
+        analysis: nativeChoiceAnalysis,
+        choiceDigits: [1, 2],
+        answerInput: '',
+        onToggleDigit: noop,
+        onToggleWord: noop,
+        onClear: noop,
+      })
+    );
+    expect(nativeChoiceHtml).toContain('Нажимайте на варианты выше — цифры соберутся сами');
+    expect(nativeChoiceHtml).not.toContain('Быстрый выбор цифр ответа');
+
+    const fallbackHtml = renderToStaticMarkup(
+      createElement(QuickAnswerSelector, {
+        analysis: nativeChoiceAnalysis,
+        hasNativeOptions: false,
+        fallbackDigits: [1, 2, 3, 4],
+        answerInput: '2',
+        onToggleDigit: noop,
+        onToggleWord: noop,
+        onClear: noop,
+      })
+    );
+    expect(fallbackHtml).toContain('Быстрый выбор цифр ответа');
+    expect(fallbackHtml).toContain('aria-pressed="true"');
+    expect(fallbackHtml).toContain('Очистить');
   });
 });

@@ -24,6 +24,7 @@ interface MistakesViewProps {
     meta?: { source?: AttemptSource }
   ) => void;
   onGoToBank: () => void;
+  onOpenDictionaries?: (tab: 'orthoepy' | 'paronyms') => void;
 }
 
 export function MistakesView({
@@ -33,6 +34,7 @@ export function MistakesView({
   onRecordAttempt,
   onSelfCheck,
   onGoToBank,
+  onOpenDictionaries,
 }: MistakesViewProps) {
   const mistakeIds = useMemo(() => getActiveMistakeIds(progress), [progress]);
 
@@ -245,6 +247,7 @@ export function MistakesView({
             onRecordAttempt={onRecordAttempt}
             onSelfCheck={onSelfCheck}
             attemptSource="mistakes"
+            onOpenDictionary={onOpenDictionaries}
             defaultTextOpen={true}
           />
         </div>
@@ -263,6 +266,7 @@ export function MistakesView({
               onRecordAttempt={onRecordAttempt}
               onSelfCheck={onSelfCheck}
               attemptSource="mistakes"
+              onOpenDictionary={onOpenDictionaries}
             />
           ))}
         </div>

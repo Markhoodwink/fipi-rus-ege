@@ -14,6 +14,7 @@ import {
   StickyNote,
   Loader2,
   HelpCircle,
+  BookOpen,
 } from 'lucide-react';
 import { FIPI_BANK_URL, ESSAY_CHECKLIST } from '@shared/egeMeta.js';
 import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
@@ -34,6 +35,7 @@ import {
   toggleWordInAnswer,
 } from '../lib/fipiInteractive';
 import { QuickAnswerSelector } from './QuickAnswerSelector';
+import { RuleReferenceModal } from './RuleReferenceModal';
 
 interface TaskCardProps {
   task: FipiTask;
@@ -63,6 +65,7 @@ interface TaskCardProps {
   examResult?: CheckAnswerResponse | null;
   defaultTextOpen?: boolean;
   indexLabel?: string;
+  onOpenDictionary?: (tab: 'orthoepy' | 'paronyms') => void;
 }
 
 function preparePlainFipiHtml(html: string): string {
@@ -86,6 +89,7 @@ export function TaskCard({
   examResult,
   defaultTextOpen = false,
   indexLabel,
+  onOpenDictionary,
 }: TaskCardProps) {
   const [answerInput, setAnswerInput] = useState(examValue ?? '');
   const [checking, setChecking] = useState(false);
@@ -95,6 +99,7 @@ export function TaskCard({
   const [noteOpen, setNoteOpen] = useState(Boolean(note));
   const [noteDraft, setNoteDraft] = useState(note);
   const [criteriaOpen, setCriteriaOpen] = useState(false);
+  const [ruleOpen, setRuleOpen] = useState(false);
   const [revealData, setRevealData] = useState<RevealCacheResponse | null>(null);
   const [revealOpen, setRevealOpen] = useState(false);
   const [revealing, setRevealing] = useState(false);
@@ -116,6 +121,7 @@ export function TaskCard({
     setRevealOpen(false);
     setExplanationOpen(false);
     setExplanationText(null);
+    setRuleOpen(false);
     setSourceOpen(defaultTextOpen);
     setNoteDraft(initialNoteRef.current);
     setNoteOpen(Boolean(initialNoteRef.current));
@@ -433,6 +439,24 @@ export function TaskCard({
             </span>
           )}
 
+          {/* Кнопка «Правило» */}
+          {task.egeNumber && (
+            <button
+              type="button"
+              onClick={() => setRuleOpen(true)}
+              title={`Правило и алгоритм для задания №${task.egeNumber}`}
+              className="flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors hover:opacity-85"
+              style={{
+                borderColor: 'var(--accent-border)',
+                backgroundColor: 'var(--accent-soft)',
+                color: 'var(--accent)',
+              }}
+            >
+              <BookOpen className="h-3 w-3 shrink-0" />
+              <span>Правило</span>
+            </button>
+          )}
+
           {/* Номер ФИПИ + копирование */}
           <button
             type="button"
@@ -725,6 +749,9 @@ export function TaskCard({
             <QuickAnswerSelector
               analysis={interactiveAnalysis}
               choiceDigits={choiceDigits}
+              hasNativeOptions={
+                task.answerType === 'choice' && Boolean(task.options && task.options.length > 0)
+              }
               answerInput={answerInput}
               onToggleDigit={toggleChoiceOption}
               onToggleWord={toggleWordOption}
@@ -1046,6 +1073,20 @@ export function TaskCard({
           </div>
         )}
       </div>
+
+      <RuleReferenceModal
+        open={ruleOpen}
+        egeNumber={task.egeNumber}
+        onClose={() => setRuleOpen(false)}
+        onOpenDictionary={
+          onOpenDictionary
+            ? (tab) => {
+                setRuleOpen(false);
+                onOpenDictionary(tab);
+              }
+            : undefined
+        }
+      />
     </article>
   );
 }

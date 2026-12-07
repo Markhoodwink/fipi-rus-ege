@@ -1,60 +1,70 @@
 import { Eraser } from 'lucide-react';
 import type { InteractiveAnalysis } from '../lib/fipiInteractive';
-import { normalizeWordOptionValue, parseSelectedDigits } from '../lib/fipiInteractive';
+import {
+  parseSelectedDigits,
+  shouldRenderFallbackDigitBar,
+} from '../lib/fipiInteractive';
 
 interface QuickAnswerSelectorProps {
   /** Анализ интерактивного режима для short-заданий */
   analysis: InteractiveAnalysis;
-  /** Дополнительные цифры для встроенных choice-заданий (быстрый тап-бар над полем ввода) */
+  /** Цифры вариантов из встроенных choice-заданий */
   choiceDigits?: number[];
+  /** Резервные цифры для редких заданий без кликабельных целей в условии */
+  fallbackDigits?: number[];
+  /** Отображаются ли выше нативные кликабельные карточки вариантов */
+  hasNativeOptions?: boolean;
   answerInput: string;
   onToggleDigit: (digit: number) => void;
-  onToggleWord: (wordValue: string) => void;
+  onToggleWord?: (wordValue: string) => void;
   onClear: () => void;
 }
 
 export function QuickAnswerSelector({
   analysis,
   choiceDigits,
+  fallbackDigits,
+  hasNativeOptions,
   answerInput,
   onToggleDigit,
-  onToggleWord,
   onClear,
 }: QuickAnswerSelectorProps) {
-  const hasNativeChoiceDigits = Boolean(choiceDigits && choiceDigits.length > 0);
-  const showDigitBar =
-    analysis.mode === 'digit_rows' ||
-    analysis.mode === 'inline_markers' ||
-    hasNativeChoiceDigits;
-  const showWordBar = analysis.mode === 'word_list' && analysis.words.length > 0;
+  const resolvedFallbackDigits = fallbackDigits ?? choiceDigits ?? [];
+  const resolvedHasNativeOptions =
+    hasNativeOptions ?? Boolean(choiceDigits && choiceDigits.length > 0);
+  const showFallbackDigits = shouldRenderFallbackDigitBar(
+    analysis,
+    resolvedHasNativeOptions,
+    resolvedFallbackDigits
+  );
+  const hasInteractiveTargets =
+    analysis.mode !== 'none' || resolvedHasNativeOptions || showFallbackDigits;
 
-  if (!showDigitBar && !showWordBar) {
+  if (!hasInteractiveTargets) {
     return null;
   }
 
-  const digits = showDigitBar
-    ? analysis.digits.length > 0
-      ? analysis.digits
-      : choiceDigits || []
-    : [];
-
-  const selectedDigits = showDigitBar ? parseSelectedDigits(answerInput, digits) : new Set<number>();
-  const normalizedWord = showWordBar ? normalizeWordOptionValue(answerInput) : '';
+  const selectedDigits = showFallbackDigits
+    ? parseSelectedDigits(answerInput, resolvedFallbackDigits)
+    : new Set<number>();
   const hasAnswer = answerInput.trim().length > 0;
 
   const hintText =
-    analysis.hint ||
-    (hasNativeChoiceDigits ? 'Нажимайте на варианты выше или на цифры — ответ соберётся сам' : '');
+    analysis.mode !== 'none'
+      ? analysis.hint
+      : resolvedHasNativeOptions
+        ? 'Нажимайте на варианты выше — цифры соберутся сами'
+        : 'Нажимайте на цифры — ответ соберётся сам';
 
   return (
     <div
-      className="no-scroll-anchor space-y-2 rounded-lg border px-3 py-2.5"
+      className="no-scroll-anchor space-y-2 rounded-lg border px-3 py-2"
       style={{
         borderColor: 'var(--border-color)',
         backgroundColor: 'var(--bg-subtle)',
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         {hintText && (
           <p className="text-[11px] leading-snug font-medium" style={{ color: 'var(--text-secondary)' }}>
             {hintText}
@@ -77,13 +87,13 @@ export function QuickAnswerSelector({
         )}
       </div>
 
-      {showDigitBar && digits.length > 0 && (
+      {showFallbackDigits && resolvedFallbackDigits.length > 0 && (
         <div
           className="flex flex-wrap items-center gap-1.5"
           role="group"
           aria-label="Быстрый выбор цифр ответа"
         >
-          {digits.map((digit) => {
+          {resolvedFallbackDigits.map((digit) => {
             const active = selectedDigits.has(digit);
             return (
               <button
@@ -100,35 +110,6 @@ export function QuickAnswerSelector({
                 }}
               >
                 {digit}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
-      {showWordBar && (
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Быстрый выбор слова ответа"
-        >
-          {analysis.words.map((opt) => {
-            const active = normalizedWord === opt.answerValue;
-            return (
-              <button
-                key={opt.answerValue}
-                type="button"
-                onClick={() => onToggleWord(opt.answerValue)}
-                aria-pressed={active}
-                className="min-h-11 rounded-lg border px-3 py-1.5 text-sm font-medium transition-all select-none sm:min-h-9 sm:text-xs"
-                style={{
-                  borderColor: active ? 'var(--accent)' : 'var(--border-strong)',
-                  backgroundColor: active ? 'var(--accent)' : 'var(--bg-surface)',
-                  color: active ? '#FFFFFF' : 'var(--text-primary)',
-                  boxShadow: active ? '0 0 0 2px var(--accent-soft)' : 'none',
-                }}
-              >
-                {opt.label}
               </button>
             );
           })}

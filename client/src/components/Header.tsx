@@ -26,6 +26,7 @@ interface HeaderProps {
   onInstallApp?: () => void;
   onOpenAuth: () => void;
   onOpenSettings: () => void;
+  onOpenDictionaries?: () => void;
   onLogout: () => void;
 }
 
@@ -58,6 +59,7 @@ export function Header({
   onInstallApp,
   onOpenAuth,
   onOpenSettings,
+  onOpenDictionaries,
   onLogout,
 }: HeaderProps) {
   return (
@@ -182,6 +184,7 @@ export function Header({
               onOpenAuth={onOpenAuth}
               onOpenSettings={onOpenSettings}
               onOpenPlan={() => onTabChange('plan')}
+              onOpenDictionaries={onOpenDictionaries}
               onLogout={onLogout}
             />
           </div>

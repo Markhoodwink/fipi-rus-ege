@@ -63,16 +63,17 @@ describe('PWA: манифест, иконки, Service Worker и маршрут�
     expect(shortcutUrls).toContain('/?tab=variant');
   });
 
-  it('sw.js существует, содержит актуальный кэш v1.4.0 и исключает кэширование auth/profile и мутирующих запросов', () => {
+  it('sw.js существует, содержит актуальный кэш v1.5.0 и исключает кэширование auth/profile и мутирующих запросов', () => {
     expect(fs.existsSync(SW_PATH)).toBe(true);
     const swContent = fs.readFileSync(SW_PATH, 'utf8');
 
-    expect(swContent).toContain("CACHE_NAME = 'fipi-rus-ege-v1.4.0'");
-    expect(swContent).toContain("API_CACHE_NAME = 'fipi-rus-ege-api-v1.4.0'");
+    expect(swContent).toContain("CACHE_NAME = 'fipi-rus-ege-v1.5.0'");
+    expect(swContent).toContain("API_CACHE_NAME = 'fipi-rus-ege-api-v1.5.0'");
     expect(swContent).toContain('/api/auth');
     expect(swContent).toContain('/api/profile');
     expect(swContent).toContain("request.method !== 'GET'");
     expect(swContent).toContain('clients.claim()');
+    expect(swContent).toContain('ignoreSearch: true');
   });
 
   it('Express отдаёт /manifest.webmanifest с application/manifest+json и /sw.js с Cache-Control: no-cache', async () => {

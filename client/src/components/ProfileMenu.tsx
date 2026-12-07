@@ -10,6 +10,7 @@ import {
   Compass,
   ChevronDown,
   Download,
+  BookOpen,
 } from 'lucide-react';
 import type { SyncStatus, UserProfile } from '../types';
 
@@ -22,6 +23,7 @@ interface ProfileMenuProps {
   onOpenAuth: () => void;
   onOpenSettings: () => void;
   onOpenPlan: () => void;
+  onOpenDictionaries?: () => void;
   onLogout: () => void;
 }
 
@@ -42,6 +44,7 @@ export function ProfileMenu({
   onOpenAuth,
   onOpenSettings,
   onOpenPlan,
+  onOpenDictionaries,
   onLogout,
 }: ProfileMenuProps) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -61,6 +64,23 @@ export function ProfileMenu({
   if (!user) {
     return (
       <div className="flex items-center gap-1.5">
+        {onOpenDictionaries && (
+          <button
+            type="button"
+            onClick={onOpenDictionaries}
+            title="Справочник и словники ФИПИ (ударения и паронимы)"
+            aria-label="Справочник и словники"
+            className="flex h-9 items-center gap-1.5 rounded-lg border px-2 text-xs font-semibold transition-colors hover:opacity-85"
+            style={{
+              borderColor: 'var(--border-color)',
+              backgroundColor: 'var(--bg-subtle)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            <BookOpen className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent)' }} />
+            <span className="hidden xl:inline">Словники</span>
+          </button>
+        )}
         {canInstallApp && onInstallApp && (
           <button
             type="button"
@@ -193,6 +213,21 @@ export function ProfileMenu({
               <Settings className="h-4 w-4" style={{ color: 'var(--text-secondary)' }} />
               <span>Мой профиль и настройки</span>
             </button>
+            {onOpenDictionaries && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onOpenDictionaries();
+                }}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors hover:opacity-80"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                <BookOpen className="h-4 w-4" style={{ color: 'var(--accent)' }} />
+                <span>Справочник и словники</span>
+              </button>
+            )}
             {canInstallApp && onInstallApp && (
               <button
                 type="button"
