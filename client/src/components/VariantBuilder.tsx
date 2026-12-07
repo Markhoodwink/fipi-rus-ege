@@ -8,6 +8,8 @@ import {
   Loader2,
   RotateCcw,
   Award,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { EGE_META_BY_NUMBER } from '@shared/egeMeta.js';
 import { isCorrectStatus } from '@shared/progressMerge.js';
@@ -16,10 +18,11 @@ import type {
   CheckAnswerResponse,
   FipiTask,
   MetaResponse,
+  RevealCacheResponse,
   UserProgressStore,
   VariantHistoryItem,
 } from '../types';
-import { checkAnswer, generateVariant } from '../lib/api';
+import { checkAnswer, generateVariant, revealCachedAnswer } from '../lib/api';
 import { formatDuration, primaryToTestScore } from '../lib/egeScoring';
 import { TaskCard } from './TaskCard';
 
@@ -66,6 +69,8 @@ export function VariantBuilder({
   const [activeIdx, setActiveIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [results, setResults] = useState<Record<string, CheckAnswerResponse>>({});
+  const [reviewReveals, setReviewReveals] = useState<Record<string, RevealCacheResponse>>({});
+  const [openExplanations, setOpenExplanations] = useState<Record<string, boolean>>({});
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -112,6 +117,8 @@ export function VariantBuilder({
       setActiveIdx(0);
       setAnswers({});
       setResults({});
+      setReviewReveals({});
+      setOpenExplanations({});
       setSubmitted(false);
       setEssaySelfScore(0);
       setSecondsLeft(FULL_EXAM_SECONDS);
@@ -194,7 +201,29 @@ export function VariantBuilder({
       perEgeBreakdown,
     });
 
+    // Подгружаем официальные ответы и разборы для ошибочных и пропущенных заданий
+    const missedTasks = activeTasks.filter(
+      (t) =>
+        t.answerType !== 'extended' &&
+        t.canAutoCheck &&
+        nextResults[t.fipiId]?.correct !== true &&
+        (t.hasVerifiedAnswer || t.hasCachedAnswer)
+    );
+    const nextReveals: Record<string, RevealCacheResponse> = {};
+    if (missedTasks.length > 0) {
+      await Promise.all(
+        missedTasks.map(async (t) => {
+          try {
+            nextReveals[t.fipiId] = await revealCachedAnswer(t.fipiId);
+          } catch {
+            // Игнорируем ошибку отдельного разбора
+          }
+        })
+      );
+    }
+
     setResults(nextResults);
+    setReviewReveals(nextReveals);
     setSubmitted(true);
     setSubmitting(false);
   };
@@ -611,6 +640,136 @@ export function VariantBuilder({
           )}
         </div>
       )}
+
+      {/* Разбор ошибок и пропущенных заданий после завершения варианта */}
+      {submitted &&
+        summary &&
+        activeTasks.some(
+          (t) => t.answerType !== 'extended' && t.canAutoCheck && results[t.fipiId]?.correct !== true
+        ) && (
+          <div
+            className="space-y-3 rounded-xl border p-4 sm:p-5"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-color)',
+              boxShadow: 'var(--shadow-card)',
+            }}
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="font-serif-editorial text-base font-bold">
+                Разбор ошибок и пропущенных заданий
+              </h3>
+              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Нажмите на номер, чтобы перейти к карточке задания
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {activeTasks.map((task, idx) => {
+                if (task.answerType === 'extended' || !task.canAutoCheck) return null;
+                const res = results[task.fipiId];
+                if (res?.correct === true) return null;
+                const userAns = (answers[task.fipiId] || '').trim();
+                const rev = reviewReveals[task.fipiId];
+                const isExpOpen = Boolean(openExplanations[task.fipiId]);
+
+                return (
+                  <div
+                    key={`${task.fipiId}-review-${idx}`}
+                    className="rounded-lg border p-3 text-xs"
+                    style={{
+                      borderColor: 'var(--danger-border)',
+                      backgroundColor: 'var(--bg-page)',
+                    }}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setActiveIdx(idx)}
+                          className="font-mono-id rounded px-2 py-0.5 font-bold text-white transition-opacity hover:opacity-85"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        >
+                          {task.egeNumber ? `№${task.egeNumber}` : `#${idx + 1}`}
+                        </button>
+                        <span className="font-mono-id" style={{ color: 'var(--text-muted)' }}>
+                          {task.fipiId}
+                        </span>
+                        <span style={{ color: 'var(--danger)' }}>
+                          Ваш ответ:{' '}
+                          <strong className="font-mono-id">
+                            {userAns || 'пропущено'}
+                          </strong>
+                        </span>
+                      </div>
+
+                      {rev?.available && rev.answer ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span style={{ color: 'var(--text-secondary)' }}>
+                            Верный ответ:{' '}
+                            <strong className="font-mono-id text-sm" style={{ color: 'var(--success)' }}>
+                              {rev.answer}
+                            </strong>
+                            {rev.acceptedAnswers &&
+                              rev.acceptedAnswers.filter((a) => a !== rev.answer).length > 0 && (
+                                <span className="ml-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                  (также: {rev.acceptedAnswers.filter((a) => a !== rev.answer).join(', ')})
+                                </span>
+                              )}
+                          </span>
+                          {rev.explanation && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenExplanations((prev) => ({
+                                  ...prev,
+                                  [task.fipiId]: !prev[task.fipiId],
+                                }))
+                              }
+                              className="inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold"
+                              style={{
+                                borderColor: 'var(--border-color)',
+                                backgroundColor: 'var(--bg-surface)',
+                                color: 'var(--accent)',
+                              }}
+                            >
+                              {isExpOpen ? (
+                                <ChevronUp className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              )}
+                              <span>{isExpOpen ? 'Скрыть разбор' : 'Пояснение'}</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <span style={{ color: 'var(--text-muted)' }}>
+                          Проверенный ответ пока не сохранён в базе
+                        </span>
+                      )}
+                    </div>
+
+                    {rev?.available && rev.explanation && isExpOpen && (
+                      <div
+                        className="mt-2.5 rounded-md border px-3 py-2 leading-relaxed"
+                        style={{
+                          borderColor: 'var(--border-color)',
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                          Разбор:{' '}
+                        </span>
+                        {rev.explanation}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
       {/* Навигатор заданий варианта (горизонтальный скролл на мобильных) */}
       <div

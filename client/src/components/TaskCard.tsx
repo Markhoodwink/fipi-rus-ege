@@ -17,7 +17,13 @@ import {
 } from 'lucide-react';
 import { FIPI_BANK_URL, ESSAY_CHECKLIST } from '@shared/egeMeta.js';
 import { isCorrectStatus, isWrongStatus } from '@shared/progressMerge.js';
-import type { AttemptSource, CheckAnswerResponse, FipiTask, TaskProgress } from '../types';
+import type {
+  AttemptSource,
+  CheckAnswerResponse,
+  FipiTask,
+  RevealCacheResponse,
+  TaskProgress,
+} from '../types';
 import { checkAnswer, revealCachedAnswer, resolveAssetUrl } from '../lib/api';
 
 interface TaskCardProps {
@@ -85,9 +91,12 @@ export function TaskCard({
   const [noteOpen, setNoteOpen] = useState(Boolean(note));
   const [noteDraft, setNoteDraft] = useState(note);
   const [criteriaOpen, setCriteriaOpen] = useState(false);
-  const [revealedAnswer, setRevealedAnswer] = useState<string | null>(null);
-  const [revealMessage, setRevealMessage] = useState<string | null>(null);
+  const [revealData, setRevealData] = useState<RevealCacheResponse | null>(null);
+  const [revealOpen, setRevealOpen] = useState(false);
   const [revealing, setRevealing] = useState(false);
+  const [explanationOpen, setExplanationOpen] = useState(false);
+  const [explanationText, setExplanationText] = useState<string | null>(null);
+  const [loadingExplanation, setLoadingExplanation] = useState(false);
 
   const initialExamValueRef = useRef(examValue);
   const initialNoteRef = useRef(note);
@@ -98,8 +107,10 @@ export function TaskCard({
   useEffect(() => {
     setAnswerInput(initialExamValueRef.current ?? '');
     setCheckResult(null);
-    setRevealedAnswer(null);
-    setRevealMessage(null);
+    setRevealData(null);
+    setRevealOpen(false);
+    setExplanationOpen(false);
+    setExplanationText(null);
     setSourceOpen(defaultTextOpen);
     setNoteDraft(initialNoteRef.current);
     setNoteOpen(Boolean(initialNoteRef.current));
@@ -111,7 +122,7 @@ export function TaskCard({
     }
   }, [examMode, examValue]);
 
-  const effectiveResult = examMode ? examResult ?? null : checkResult;
+  const effectiveResult = examMode ? examResult ?? null : checkResult ?? examResult ?? null;
 
   const processedHtml = useMemo(() => prepareTaskHtml(task.html), [task.html]);
   const processedSourceHtml = useMemo(
@@ -178,9 +189,14 @@ export function TaskCard({
     const trimmed = answerInput.trim();
     if (!trimmed) return;
     setChecking(true);
+    setExplanationOpen(false);
+    setExplanationText(null);
     try {
       const res = await checkAnswer(task.fipiId, trimmed);
       setCheckResult(res);
+      if (res.explanation) {
+        setExplanationText(res.explanation);
+      }
       onRecordAttempt(task.fipiId, task.egeNumber, trimmed, res.correct, {
         source: attemptSource,
         kesCodes: task.kesCodes,
@@ -202,20 +218,53 @@ export function TaskCard({
 
   const handleRevealCache = async () => {
     if (revealing) return;
+    if (revealData) {
+      setRevealOpen((v) => !v);
+      return;
+    }
     setRevealing(true);
     try {
       const res = await revealCachedAnswer(task.fipiId);
-      if (res.available && res.answer) {
-        setRevealedAnswer(res.answer);
-        setRevealMessage(res.message);
-      } else {
-        setRevealedAnswer(null);
-        setRevealMessage(res.message);
+      setRevealData(res);
+      setRevealOpen(true);
+      if (res.explanation) {
+        setExplanationText(res.explanation);
       }
     } catch {
-      setRevealMessage('Не удалось запросить кэш ответов.');
+      setRevealData({
+        available: false,
+        answer: null,
+        message: 'Не удалось запросить базу проверенных ответов.',
+      });
+      setRevealOpen(true);
     } finally {
       setRevealing(false);
+    }
+  };
+
+  const handleToggleSuccessExplanation = async () => {
+    if (explanationOpen) {
+      setExplanationOpen(false);
+      return;
+    }
+    const known = effectiveResult?.explanation || explanationText || revealData?.explanation;
+    if (known) {
+      setExplanationText(known);
+      setExplanationOpen(true);
+      return;
+    }
+    if (loadingExplanation) return;
+    setLoadingExplanation(true);
+    try {
+      const res = await revealCachedAnswer(task.fipiId);
+      setRevealData((prev) => prev || res);
+      setExplanationText(res.explanation || 'Подробный разбор для этого задания пока не добавлен.');
+      setExplanationOpen(true);
+    } catch {
+      setExplanationText('Не удалось загрузить разбор задания.');
+      setExplanationOpen(true);
+    } finally {
+      setLoadingExplanation(false);
     }
   };
 
@@ -657,19 +706,38 @@ export function TaskCard({
                     onClick={handleRevealCache}
                     aria-disabled={revealing}
                     aria-busy={revealing}
-                    title="Показать ответ, если он уже сохранён в базе проверенных решений"
+                    title={
+                      task.hasVerifiedAnswer || task.hasCachedAnswer
+                        ? 'Показать подтверждённый ответ и разбор из базы'
+                        : 'Показать ответ, если он уже сохранён в базе проверенных решений'
+                    }
                     className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 py-2.5 text-xs font-medium transition-colors hover:opacity-80 ${
                       revealing ? 'cursor-wait opacity-65' : ''
                     }`}
                     style={{
-                      borderColor: 'var(--border-color)',
-                      backgroundColor: 'var(--bg-subtle)',
-                      color: 'var(--text-secondary)',
+                      borderColor:
+                        task.hasVerifiedAnswer || task.hasCachedAnswer
+                          ? 'var(--accent-border)'
+                          : 'var(--border-color)',
+                      backgroundColor:
+                        task.hasVerifiedAnswer || task.hasCachedAnswer
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-subtle)',
+                      color:
+                        task.hasVerifiedAnswer || task.hasCachedAnswer
+                          ? 'var(--accent)'
+                          : 'var(--text-secondary)',
                     }}
                   >
                     <Eye className="h-4 w-4 shrink-0" />
-                    <span className="sm:hidden">Показать ответ</span>
-                    <span className="hidden sm:inline">Показать ответ (если известен)</span>
+                    {task.hasVerifiedAnswer || task.hasCachedAnswer ? (
+                      <span>{revealOpen ? 'Скрыть ответ и разбор' : 'Показать ответ и разбор'}</span>
+                    ) : (
+                      <>
+                        <span className="sm:hidden">Показать ответ</span>
+                        <span className="hidden sm:inline">Показать ответ (если известен)</span>
+                      </>
+                    )}
                   </button>
                 </div>
               )}
@@ -707,31 +775,104 @@ export function TaskCard({
                 ) : (
                   <HelpCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 )}
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{effectiveResult.message}</p>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="font-medium">{effectiveResult.message}</p>
+                    {effectiveResult.correct === true &&
+                      (effectiveResult.explanation ||
+                        task.hasExplanation ||
+                        task.hasVerifiedAnswer ||
+                        task.hasCachedAnswer) && (
+                        <button
+                          type="button"
+                          onClick={handleToggleSuccessExplanation}
+                          disabled={loadingExplanation}
+                          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-semibold transition-opacity hover:opacity-85"
+                          style={{
+                            borderColor: 'var(--success-border)',
+                            backgroundColor: 'var(--bg-surface)',
+                            color: 'var(--success)',
+                          }}
+                        >
+                          {loadingExplanation ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : explanationOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                          <span>{explanationOpen ? 'Скрыть разбор' : 'Показать разбор'}</span>
+                        </button>
+                      )}
+                  </div>
+                  {effectiveResult.correct === true && explanationOpen && explanationText && (
+                    <div
+                      className="rounded-md border px-3 py-2 text-xs leading-relaxed"
+                      style={{
+                        borderColor: 'var(--success-border)',
+                        backgroundColor: 'var(--bg-surface)',
+                        color: 'var(--text-primary)',
+                      }}
+                    >
+                      <span className="font-semibold" style={{ color: 'var(--success)' }}>
+                        Разбор:{' '}
+                      </span>
+                      {explanationText}
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Показ ответа из кэша */}
-            {(revealedAnswer || revealMessage) && (
+            {/* Показ ответа и разбора из базы */}
+            {revealOpen && revealData && (
               <div
-                className="no-scroll-anchor rounded-lg border px-3.5 py-2.5 text-xs"
+                className="no-scroll-anchor space-y-2 rounded-lg border px-3.5 py-3 text-xs"
                 style={{
-                  borderColor: 'var(--border-color)',
+                  borderColor: revealData.available ? 'var(--accent-border)' : 'var(--border-color)',
                   backgroundColor: 'var(--bg-subtle)',
                   color: 'var(--text-secondary)',
                 }}
               >
-                {revealedAnswer ? (
-                  <p>
-                    Подтверждённый ответ:{' '}
-                    <strong className="font-mono-id text-sm" style={{ color: 'var(--success)' }}>
-                      {revealedAnswer}
-                    </strong>
-                  </p>
+                {revealData.available && revealData.answer ? (
+                  <>
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                      <p>
+                        Подтверждённый ответ:{' '}
+                        <strong className="font-mono-id text-sm" style={{ color: 'var(--success)' }}>
+                          {revealData.answer}
+                        </strong>
+                      </p>
+                      {revealData.acceptedAnswers &&
+                        revealData.acceptedAnswers.filter((a) => a !== revealData.answer).length > 0 && (
+                          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            Допустимые варианты:{' '}
+                            <span className="font-mono-id font-medium">
+                              {revealData.acceptedAnswers
+                                .filter((a) => a !== revealData.answer)
+                                .join(', ')}
+                            </span>
+                          </p>
+                        )}
+                    </div>
+                    {revealData.explanation && (
+                      <div
+                        className="rounded-md border px-3 py-2 text-xs leading-relaxed"
+                        style={{
+                          borderColor: 'var(--border-color)',
+                          backgroundColor: 'var(--bg-surface)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <span className="font-semibold" style={{ color: 'var(--accent)' }}>
+                          Разбор:{' '}
+                        </span>
+                        {revealData.explanation}
+                      </div>
+                    )}
+                  </>
                 ) : (
-                  <p>{revealMessage}</p>
+                  <p>{revealData.message}</p>
                 )}
               </div>
             )}

@@ -316,12 +316,12 @@ describe('Стабильность скролла и списков при пр�
     expect(selfCheckBlock?.[0]).not.toContain('scrollTo');
   });
 
-  it('package.json, changelog.ts и sw.js синхронизированы на версии 1.2.1', () => {
+  it('package.json, changelog.ts и sw.js синхронизированы на версии 1.3.0', () => {
     const pkg = JSON.parse(
       fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')
     ) as { version: string };
-    expect(pkg.version).toBe('1.2.1');
-    expect(CHANGELOG[0]?.version).toBe('1.2.1');
+    expect(pkg.version).toBe('1.3.0');
+    expect(CHANGELOG[0]?.version).toBe('1.3.0');
     expect(CHANGELOG[0]?.title).toMatch(/[А-Яа-яЁё]/);
   });
 });

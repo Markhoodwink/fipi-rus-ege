@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { EGE_TASKS_META, EGE_PRESET_GROUPS } from '../../shared/egeMeta.js';
+import { normalizeUserAnswer, formatDisplayAnswer } from '../../shared/answerNormalizer.js';
 
 /**
  * Детерминированный хеш FNV-1a для стабильной перемешки по seed.
@@ -18,6 +19,7 @@ function seededHash(str, seed) {
 export class TaskStore {
   constructor(options = {}) {
     this.tasksPath = options.tasksPath;
+    this.answersPath = options.answersPath;
     this.verifiedPath = options.verifiedPath;
     this.tasks = [];
     this.meta = {
@@ -30,12 +32,23 @@ export class TaskStore {
     };
     this.byId = new Map();
     this.byEgeNumber = new Map();
+    this.answersDb = {
+      schemaVersion: 1,
+      updatedAt: null,
+      answers: {},
+    };
     this.verifiedAnswers = {};
 
     if (options.initialData) {
       this.loadFromObject(options.initialData);
     } else if (this.tasksPath) {
       this.loadFromDisk();
+    }
+
+    if (options.initialAnswers) {
+      this.loadAnswersFromObject(options.initialAnswers);
+    } else if (this.answersPath) {
+      this.loadAnswersFromDisk();
     }
 
     if (options.initialVerified) {
@@ -110,6 +123,54 @@ export class TaskStore {
     };
   }
 
+  loadAnswersFromDisk() {
+    if (!this.answersPath || !fs.existsSync(this.answersPath)) {
+      this.answersDb = { schemaVersion: 1, updatedAt: null, answers: {} };
+      return;
+    }
+    try {
+      const parsed = JSON.parse(fs.readFileSync(this.answersPath, 'utf8'));
+      this.loadAnswersFromObject(parsed);
+    } catch {
+      this.answersDb = { schemaVersion: 1, updatedAt: null, answers: {} };
+    }
+  }
+
+  loadAnswersFromObject(raw) {
+    if (!raw || typeof raw !== 'object') {
+      this.answersDb = { schemaVersion: 1, updatedAt: null, answers: {} };
+      return;
+    }
+    const sourceMap = raw.answers && typeof raw.answers === 'object' ? raw.answers : raw;
+    const normalizedMap = {};
+    for (const [rawId, entry] of Object.entries(sourceMap)) {
+      if (!entry || typeof entry !== 'object') continue;
+      const key = String(rawId).toUpperCase();
+      const primary = typeof entry.primaryAnswer === 'string' ? entry.primaryAnswer.trim() : '';
+      const acceptedRaw = Array.isArray(entry.acceptedAnswers) ? entry.acceptedAnswers : [];
+      const accepted = [];
+      for (const candidate of [primary, ...acceptedRaw]) {
+        const clean = typeof candidate === 'string' ? candidate.trim() : '';
+        if (clean && !accepted.includes(clean)) {
+          accepted.push(clean);
+        }
+      }
+      if (accepted.length === 0) continue;
+      normalizedMap[key] = {
+        primaryAnswer: primary || accepted[0],
+        acceptedAnswers: accepted,
+        explanation: typeof entry.explanation === 'string' ? entry.explanation.trim() : '',
+        source: typeof entry.source === 'string' ? entry.source : 'fipi_cache',
+        verifiedAt: entry.verifiedAt || null,
+      };
+    }
+    this.answersDb = {
+      schemaVersion: Number(raw.schemaVersion) || 1,
+      updatedAt: raw.updatedAt || null,
+      answers: normalizedMap,
+    };
+  }
+
   loadVerifiedFromDisk() {
     if (!this.verifiedPath || !fs.existsSync(this.verifiedPath)) {
       this.verifiedAnswers = {};
@@ -134,19 +195,139 @@ export class TaskStore {
     fs.renameSync(tmpPath, this.verifiedPath);
   }
 
+  _getNormalizationMeta(fipiId) {
+    const task = this.byId.get(String(fipiId || '').toUpperCase());
+    return {
+      answerType: task?.answerType || 'short',
+      optionCount: task?.fipiCheckPayload?.optionCount,
+    };
+  }
+
+  getCombinedAnswerEntry(fipiId) {
+    const key = String(fipiId || '').toUpperCase();
+    const dbEntry = this.answersDb.answers[key] || null;
+    const runtimeEntry = this.verifiedAnswers[key] || null;
+    if (!dbEntry && !runtimeEntry) return null;
+
+    const normMeta = this._getNormalizationMeta(key);
+    const normalizedSet = new Set();
+    const acceptedDisplay = [];
+    const seenNormalizedDisplay = new Set();
+
+    const pushVariant = (rawVal, displayOverride = null) => {
+      if (rawVal === null || rawVal === undefined) return;
+      const str = String(rawVal).trim();
+      if (!str) return;
+      const norm = normalizeUserAnswer(str, normMeta);
+      if (norm) normalizedSet.add(norm);
+      const disp =
+        (displayOverride && String(displayOverride).trim()) ||
+        (normMeta.answerType === 'choice' && norm ? formatDisplayAnswer(norm, 'choice') : str);
+      const dedupeKey = norm || disp.toLowerCase();
+      if (!seenNormalizedDisplay.has(dedupeKey)) {
+        seenNormalizedDisplay.add(dedupeKey);
+        acceptedDisplay.push(disp);
+      }
+    };
+
+    if (dbEntry) {
+      pushVariant(dbEntry.primaryAnswer, dbEntry.primaryAnswer);
+      for (const ans of dbEntry.acceptedAnswers || []) {
+        pushVariant(ans);
+      }
+    }
+
+    if (runtimeEntry) {
+      const runtimeAnswers = Array.isArray(runtimeEntry.answers) ? runtimeEntry.answers : [];
+      if (runtimeAnswers.length > 0) {
+        pushVariant(runtimeAnswers[0], runtimeEntry.display || null);
+        for (let i = 1; i < runtimeAnswers.length; i++) {
+          pushVariant(runtimeAnswers[i]);
+        }
+      } else if (runtimeEntry.display) {
+        pushVariant(runtimeEntry.display, runtimeEntry.display);
+      }
+    }
+
+    if (acceptedDisplay.length === 0 && normalizedSet.size === 0) return null;
+
+    const primaryAnswer =
+      dbEntry?.primaryAnswer ||
+      runtimeEntry?.display ||
+      acceptedDisplay[0] ||
+      '';
+    const explanation =
+      (dbEntry?.explanation && dbEntry.explanation.trim()) ||
+      (runtimeEntry?.explanation && String(runtimeEntry.explanation).trim()) ||
+      null;
+
+    return {
+      primaryAnswer,
+      acceptedAnswers: acceptedDisplay,
+      normalizedAnswers: Array.from(normalizedSet),
+      explanation,
+      source: dbEntry?.source || 'fipi_cache',
+      verifiedAt: dbEntry?.verifiedAt || runtimeEntry?.updatedAt || null,
+      // Обратная совместимость со старыми полями
+      answers: Array.from(normalizedSet),
+      display: primaryAnswer,
+      updatedAt: dbEntry?.verifiedAt || runtimeEntry?.updatedAt || null,
+    };
+  }
+
   getVerifiedEntry(fipiId) {
-    return this.verifiedAnswers[String(fipiId).toUpperCase()] || null;
+    return this.getCombinedAnswerEntry(fipiId);
+  }
+
+  hasVerifiedAnswer(fipiId) {
+    const entry = this.getCombinedAnswerEntry(fipiId);
+    return Boolean(entry && entry.acceptedAnswers.length > 0);
   }
 
   hasCachedAnswer(fipiId) {
-    const entry = this.getVerifiedEntry(fipiId);
-    return Boolean(entry && Array.isArray(entry.answers) && entry.answers.length > 0);
+    return this.hasVerifiedAnswer(fipiId);
+  }
+
+  hasExplanation(fipiId) {
+    const entry = this.getCombinedAnswerEntry(fipiId);
+    return Boolean(entry && entry.explanation);
+  }
+
+  getVerifiedAnswersCount() {
+    const keys = new Set();
+    for (const [k, v] of Object.entries(this.answersDb.answers)) {
+      if (v && (v.primaryAnswer || (Array.isArray(v.acceptedAnswers) && v.acceptedAnswers.length > 0))) {
+        keys.add(k);
+      }
+    }
+    for (const [k, v] of Object.entries(this.verifiedAnswers)) {
+      if (v && Array.isArray(v.answers) && v.answers.length > 0) {
+        keys.add(k.toUpperCase());
+      }
+    }
+    return keys.size;
+  }
+
+  getExplanationsCount() {
+    const keys = new Set();
+    for (const [k, v] of Object.entries(this.answersDb.answers)) {
+      if (v && typeof v.explanation === 'string' && v.explanation.trim().length > 0) {
+        keys.add(k);
+      }
+    }
+    for (const [k, v] of Object.entries(this.verifiedAnswers)) {
+      if (v && typeof v.explanation === 'string' && v.explanation.trim().length > 0) {
+        keys.add(k.toUpperCase());
+      }
+    }
+    return keys.size;
   }
 
   isAnswerVerifiedLocally(fipiId, normalizedAnswer) {
-    const entry = this.getVerifiedEntry(fipiId);
-    if (!entry || !Array.isArray(entry.answers)) return false;
-    return entry.answers.includes(normalizedAnswer);
+    if (!normalizedAnswer) return false;
+    const entry = this.getCombinedAnswerEntry(fipiId);
+    if (!entry) return false;
+    return entry.normalizedAnswers.includes(normalizedAnswer);
   }
 
   recordVerifiedAnswer(fipiId, normalizedAnswer, displayAnswer) {
@@ -156,6 +337,9 @@ export class TaskStore {
       display: displayAnswer || normalizedAnswer,
       updatedAt: new Date().toISOString(),
     };
+    if (!Array.isArray(existing.answers)) {
+      existing.answers = [];
+    }
     if (!existing.answers.includes(normalizedAnswer)) {
       existing.answers.push(normalizedAnswer);
     }
@@ -170,10 +354,13 @@ export class TaskStore {
 
   toPublicTask(task) {
     const { searchText: _searchText, ...rest } = task;
+    const hasVerified = this.hasVerifiedAnswer(task.fipiId);
     return {
       ...rest,
       canAutoCheck: Boolean(task.fipiCheckPayload?.guid),
-      hasCachedAnswer: this.hasCachedAnswer(task.fipiId),
+      hasCachedAnswer: hasVerified,
+      hasVerifiedAnswer: hasVerified,
+      hasExplanation: this.hasExplanation(task.fipiId),
     };
   }
 
@@ -191,13 +378,21 @@ export class TaskStore {
       ...item,
       count: this.meta.countByEgeNumber[item.number] || 0,
     }));
+    const verifiedAnswersCount = this.getVerifiedAnswersCount();
+    const explanationsCount = this.getExplanationsCount();
+    const autoCheckableTasksCount = this.tasks.filter(
+      (t) => t.answerType !== 'extended' && Boolean(t.fipiCheckPayload?.guid)
+    ).length;
 
     return {
       scrapedAt: this.meta.scrapedAt,
       sourceUrl: this.meta.sourceUrl,
       totalTasks: this.meta.totalTasks,
+      autoCheckableTasksCount,
       unclassifiedCount: this.meta.unclassifiedCount,
-      verifiedCacheCount: Object.keys(this.verifiedAnswers).length,
+      verifiedCacheCount: verifiedAnswersCount,
+      verifiedAnswersCount,
+      explanationsCount,
       answerTypeCounts: this.meta.answerTypeCounts,
       egeDirectory,
       presetGroups: EGE_PRESET_GROUPS,

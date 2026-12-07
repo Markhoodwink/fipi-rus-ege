@@ -8,11 +8,14 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
   const router = express.Router();
 
   router.get('/health', (_req, res) => {
+    const verifiedAnswersCount = taskStore.getVerifiedAnswersCount();
     res.json({
       status: 'ok',
       version: appVersion,
       tasksLoaded: taskStore.meta.totalTasks,
-      verifiedCached: Object.keys(taskStore.verifiedAnswers).length,
+      verifiedCached: verifiedAnswersCount,
+      verifiedAnswersCount,
+      explanationsCount: taskStore.getExplanationsCount(),
       uptime: Math.round(process.uptime()),
     });
   });
@@ -49,21 +52,26 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
     if (!task) {
       return res.status(404).json({ error: 'Задание не найдено.' });
     }
-    const entry = taskStore.getVerifiedEntry(task.fipiId);
-    if (!entry || !entry.answers?.length) {
+    const entry = taskStore.getCombinedAnswerEntry(task.fipiId);
+    if (!entry || !entry.primaryAnswer) {
       return res.json({
         available: false,
         answer: null,
+        acceptedAnswers: [],
+        explanation: null,
+        source: null,
         message:
-          'Проверенный ответ для этого задания пока не сохранён в базе кэша. Как только кто-то даст верный ответ через проверку ФИПИ, он появится здесь.',
+          'Проверенный ответ для этого задания пока не сохранён в базе. Как только кто-то даст верный ответ через проверку ФИПИ, он появится здесь.',
       });
     }
-    const formatted = entry.display || formatDisplayAnswer(entry.answers[0], task.answerType);
     return res.json({
       available: true,
-      answer: formatted,
-      updatedAt: entry.updatedAt,
-      message: 'Показан ответ, ранее подтверждённый системой ФИПИ.',
+      answer: entry.primaryAnswer,
+      acceptedAnswers: entry.acceptedAnswers,
+      explanation: entry.explanation,
+      source: entry.source,
+      updatedAt: entry.verifiedAt,
+      message: 'Показан ответ, подтверждённый официальной системой ФИПИ.',
     });
   });
 
@@ -121,47 +129,58 @@ export function createApiRouter({ taskStore, fipiProxy, appVersion }) {
       });
     }
 
-    // 1. Быстрая проверка по локальному кэшу подтверждённых ответов
+    // 1. Быстрая проверка по локальной базе подтверждённых ответов (answers.json + verified-answers.json)
     if (taskStore.isAnswerVerifiedLocally(task.fipiId, normalized)) {
+      const entry = taskStore.getCombinedAnswerEntry(task.fipiId);
       return res.json({
         correct: true,
         source: 'cache',
         normalizedAnswer: normalized,
         hasCachedAnswer: true,
+        hasVerifiedAnswer: true,
+        explanation: entry?.explanation || null,
         message: 'Верно! Ответ подтверждён базой проверенных решений.',
       });
     }
 
     // 2. Живая прокси-проверка через сервер ФИПИ solve.php
+    // (Важно даже при наличии кэша: в заданиях ЕГЭ часто принимаются альтернативные варианты или перестановки цифр)
     const fipiResult = await fipiProxy.verify(task, rawAnswer);
     if (fipiResult.ok && fipiResult.correct === true) {
       const display = formatDisplayAnswer(normalized, task.answerType);
       taskStore.recordVerifiedAnswer(task.fipiId, normalized, display);
+      const entry = taskStore.getCombinedAnswerEntry(task.fipiId);
       return res.json({
         correct: true,
         source: 'fipi_live',
         normalizedAnswer: normalized,
         hasCachedAnswer: true,
+        hasVerifiedAnswer: true,
+        explanation: entry?.explanation || null,
         message: 'Верно! Ответ подтверждён официальной системой ФИПИ.',
       });
     }
 
     if (fipiResult.ok && fipiResult.correct === false) {
+      const hasVerified = taskStore.hasVerifiedAnswer(task.fipiId);
       return res.json({
         correct: false,
         source: 'fipi_live',
         normalizedAnswer: normalized,
-        hasCachedAnswer: taskStore.hasCachedAnswer(task.fipiId),
+        hasCachedAnswer: hasVerified,
+        hasVerifiedAnswer: hasVerified,
         message: 'Ответ неверный. Проверьте формулировку задания и попробуйте ещё раз.',
       });
     }
 
     // 3. Деградация без ошибки 500, если сервер ФИПИ временно недоступен
+    const hasVerified = taskStore.hasVerifiedAnswer(task.fipiId);
     return res.json({
       correct: null,
       source: 'unavailable',
       normalizedAnswer: normalized,
-      hasCachedAnswer: taskStore.hasCachedAnswer(task.fipiId),
+      hasCachedAnswer: hasVerified,
+      hasVerifiedAnswer: hasVerified,
       message:
         'Сервер проверки ФИПИ сейчас не отвечает. Попробуйте отправить ответ чуть позже или воспользуйтесь самопроверкой.',
     });

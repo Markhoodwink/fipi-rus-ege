@@ -13,6 +13,7 @@ const BASE_PATH = process.env.BASE_PATH || '';
 
 const taskStore = new TaskStore({
   tasksPath: path.join(ROOT_DIR, 'data', 'tasks.json'),
+  answersPath: path.join(ROOT_DIR, 'data', 'answers.json'),
   verifiedPath: path.join(ROOT_DIR, 'data', 'verified-answers.json'),
 });
 

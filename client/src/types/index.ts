@@ -57,6 +57,8 @@ export interface FipiTask {
   bankOrder: number;
   canAutoCheck: boolean;
   hasCachedAnswer: boolean;
+  hasVerifiedAnswer?: boolean;
+  hasExplanation?: boolean;
 }
 
 export interface EgeDirectoryItem {
@@ -85,8 +87,11 @@ export interface MetaResponse {
   scrapedAt: string | null;
   sourceUrl: string;
   totalTasks: number;
+  autoCheckableTasksCount?: number;
   unclassifiedCount: number;
   verifiedCacheCount: number;
+  verifiedAnswersCount?: number;
+  explanationsCount?: number;
   answerTypeCounts: Record<string, number>;
   egeDirectory: EgeDirectoryItem[];
   presetGroups: PresetGroup[];
@@ -108,12 +113,17 @@ export interface CheckAnswerResponse {
   source: 'fipi_live' | 'cache' | 'self_check' | 'unavailable' | 'validation';
   normalizedAnswer?: string;
   hasCachedAnswer?: boolean;
+  hasVerifiedAnswer?: boolean;
+  explanation?: string | null;
   message: string;
 }
 
 export interface RevealCacheResponse {
   available: boolean;
   answer: string | null;
+  acceptedAnswers?: string[];
+  explanation?: string | null;
+  source?: string | null;
   updatedAt?: string;
   message: string;
 }

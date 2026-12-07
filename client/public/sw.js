@@ -1,5 +1,5 @@
-const CACHE_NAME = 'fipi-rus-ege-v1.2.1';
-const API_CACHE_NAME = 'fipi-rus-ege-api-v1.2.1';
+const CACHE_NAME = 'fipi-rus-ege-v1.3.0';
+const API_CACHE_NAME = 'fipi-rus-ege-api-v1.3.0';
 const VALID_CACHES = new Set([CACHE_NAME, API_CACHE_NAME]);
 
 const APP_SHELL_URLS = [

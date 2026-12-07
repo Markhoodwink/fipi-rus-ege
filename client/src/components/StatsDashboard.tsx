@@ -105,8 +105,37 @@ export function StatsDashboard({
     e.target.value = '';
   };
 
+  const verifiedAnswersCount = meta.verifiedAnswersCount ?? meta.verifiedCacheCount ?? 0;
+  const autoCheckableTotal = meta.autoCheckableTasksCount ?? 2019;
+  const verifiedPct =
+    autoCheckableTotal > 0 ? Math.round((verifiedAnswersCount / autoCheckableTotal) * 100) : 0;
+
   return (
     <div className="space-y-5">
+      {/* Покрытие базы проверенных ответов */}
+      <div
+        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-color)',
+          boxShadow: 'var(--shadow-card)',
+        }}
+      >
+        <div className="flex items-center gap-2">
+          <ClipboardCheck className="h-4 w-4 shrink-0" style={{ color: 'var(--accent)' }} />
+          <span>
+            Проверенных ответов в базе:{' '}
+            <strong className="font-mono-id">
+              {verifiedAnswersCount.toLocaleString('ru-RU')} из{' '}
+              {autoCheckableTotal.toLocaleString('ru-RU')}
+            </strong>
+          </span>
+        </div>
+        <span className="font-mono-id font-semibold" style={{ color: 'var(--accent)' }}>
+          {verifiedPct}% (часть 1)
+        </span>
+      </div>
+
       {/* Ключевые показатели */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3 lg:grid-cols-5">
         <div
