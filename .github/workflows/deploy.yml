@@ -1,0 +1,37 @@
+name: Deploy to VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run update-fipi-rus on VPS
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: update-fipi-rus
+
+      - name: Smoke check health endpoint
+        run: |
+          sleep 3
+          curl -fsS https://rus.mark-kun.ru/api/health
+
+      - name: Notify success via ntfy
+        if: success()
+        run: |
+          curl -s -H "Title: GitHub Deploy" -H "Tags: rocket" \
+            -d "FIPI-Rus-EGE обновлён на https://rus.mark-kun.ru (коммит ${GITHUB_SHA::7})" \
+            https://ntfy.sh/agent_work
+
+      - name: Notify failure via ntfy
+        if: failure()
+        run: |
+          curl -s -H "Title: GitHub Deploy FAILED" -H "Priority: high" -H "Tags: warning" \
+            -d "Ошибка автодеплоя FIPI-Rus-EGE на коммите ${GITHUB_SHA::7}. Проверь вкладку Actions на GitHub." \
+            https://ntfy.sh/agent_work
